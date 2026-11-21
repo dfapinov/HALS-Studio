@@ -55,7 +55,7 @@
     "fixed_room_origin": {
       "label": "Fix room origin at scan centre",
       "default": false,
-      "help": "Use the midpoint of the full scan bounds for the room field in the Stage 2 search and the Stage 4 solve. Only the outgoing origin moves. Uncheck to move both origins together."
+      "help": "Fix the room origin at the midpoint of the full scan bounds for the Stage 2 search, Stage 3 order sweep and Stage 4 solve. Only the outgoing origin moves. Uncheck to move both origins together."
     },
     "tweeter_x": {
       "label": "Tweeter X (mm)",

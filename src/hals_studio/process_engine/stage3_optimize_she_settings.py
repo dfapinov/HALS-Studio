@@ -651,7 +651,8 @@ def _worker(args):
         f_hz=f, P_complex=Pk, coords_sph=(r_k, th_k, ph_k), order_N=safe_N,
         k_val=2.0 * np.pi * f / c_sound,
         CONDITION_METRICS=True, noise_floor_start_db=st_db,
-        noise_floor_max_db=mx_db, max_lambda=lam
+        noise_floor_max_db=mx_db, max_lambda=lam,
+        room_coords=reference[1] if len(reference) > 1 else None
     )
     ratio_db = calc_internal_external_ratio(coeffs)
     err = (metrics['residual_norm'] / max(base_norm, 1e-20)) * 100.0
@@ -761,6 +762,11 @@ def run_open_branch_optimizer(
     r_static = parsed_data['r_arr']
     th_static = parsed_data['th_arr']
     ph_static = parsed_data['ph_arr']
+    room_origin = press_plan.get('room_origin_m') if press_plan is not None else None
+    room_coords = None
+    if room_origin is not None:
+        room_coords = translate_coordinates(r_static, th_static, ph_static, room_origin)
+        runtime.print(f"Using saved Stage 2 room origin (mm): {np.asarray(room_origin) * 1000}")
     
     N_grid, M_unique = get_grid_limit(th_static, ph_static)
     runtime.print(f"Data Loaded. Unique observation points: {M_unique} (Maximum N_grid limit: {N_grid})")
@@ -804,7 +810,7 @@ def run_open_branch_optimizer(
             r_k, th_k, ph_k = translate_coordinates(r_static, th_static, ph_static, origin_m)
             base_norm = np.linalg.norm(Pk)
             for N, st_db, mx_db, lam in configs:
-                tasks.append((f, Pk, r_k, th_k, ph_k, N, st_db, mx_db, lam, base_norm, speed_of_sound, kr_offset, kr_radius))
+                tasks.append((f, Pk, r_k, th_k, ph_k, N, st_db, mx_db, lam, base_norm, speed_of_sound, kr_offset, kr_radius, room_coords))
         backend = "process" if use_process_pool else "thread"
         from hals_studio.process_engine.session_pool import default_worker_count
         max_workers = (getattr(process_pool, 'workers', default_worker_count())
