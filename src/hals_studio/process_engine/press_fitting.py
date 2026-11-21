@@ -5,9 +5,10 @@ from .utils import cartesian_to_spherical
 from .she_solver_core import build_she_matrix
 
 
-def basis(xyz, origin, order, k):
+def basis(xyz, origin, order, k, room_origin=None):
     coordinates = cartesian_to_spherical(*(np.asarray(xyz)-origin).T)
-    matrix, actual_order = build_she_matrix(coordinates, order, k)
+    room_coords = None if room_origin is None else cartesian_to_spherical(*(np.asarray(xyz)-room_origin).T)
+    matrix, actual_order = build_she_matrix(coordinates, order, k, room_coords)
     if actual_order != order:
         raise ValueError('Requested harmonic order has nonfinite basis values.')
     return matrix

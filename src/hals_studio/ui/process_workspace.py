@@ -195,6 +195,8 @@ class ProcessWorkspace(W.QWidget):
         self._loading_rft=True
         for stage in range(1,5):
             for key,spec in SCHEMA[str(stage)].items():self.set_value(stage,key,data.get(f'stage{stage}_vars',{}).get(key,spec['default']))
+        if 'fixed_room_origin' not in data.get('stage2_vars', {}):
+            self.set_value(2, 'fixed_room_origin', data.get('stage4_vars', {}).get('fixed_room_origin', False))
         if 'condition_preflight' not in data.get('stage4_vars',{}):
             self.set_value(4,'condition_preflight',data.get('stage3_vars',{}).get('condition_preflight',True))
         from hals_studio.process_engine.rft_range import project_rft_ms
@@ -283,6 +285,8 @@ class ProcessWorkspace(W.QWidget):
             except ValueError:W.QMessageBox.warning(self,'Harmonic order','The solver requires a maximum order of at least 2 without a manual order table.');return
         if not name or Path(name).name!=name or any(c in name for c in '<>:"/\\|?*'):W.QMessageBox.warning(self,'Project name','Use a valid filename without path separators.');return
         request=dict(stage=self.stage,settings=deepcopy(self.values[self.stage]),folder=str(Path(self.owner.project_path).parent),name=name,ir_folder=self.ir_folder.text(),cache=str(self.cache(self.stage)),manual_table=self.manual_table,speed=self.speed.value(),manual_speed=self.manual_speed.isChecked(),action=action)
+        if self.stage == 4:
+            request['settings']['fixed_room_origin'] = self.values[2]['fixed_room_origin']
         request['rft_ms']=self.values[3]['fdw_rft_ms'] if self.rft_supplied else 5.0
         if self.stage==3 and not self.rft_supplied:request['settings']['fdw_rft_ms']=5.0
         request['rft_supplied']=self.rft_supplied
@@ -477,7 +481,7 @@ class ProcessWorkspace(W.QWidget):
             if power_index>=0:
                 coeff=self.coefficient_path();available=coeff is not None and coeff.is_file()
                 self.view.model().item(power_index).setEnabled(available)
-                self.view.setItemData(power_index,'' if available else 'Sound power needs the saved coefficient file.',C.Qt.ToolTipRole)
+                self.view.setItemData(power_index,'' if available else 'This plot needs the saved coefficient file.',C.Qt.ToolTipRole)
                 if not available and self.view.currentIndex()==power_index:self.view.setCurrentIndex(0)
             index=self.view.findText('Spatial error')
             if index>=0:
@@ -547,8 +551,8 @@ class ProcessWorkspace(W.QWidget):
         if self.stage==0:return
         self.last_plot_error=None
         view=self.view.currentText()
-        self.power_tools.setVisible(self.stage==4 and view=='Sound Power vs Harmonic Degree')
-        self.power_reset.setVisible(self.stage in (1,2) or (self.stage==4 and view=='Sound Power vs Harmonic Degree'))
+        self.power_tools.setVisible(self.stage==4 and view == 'Sound Power vs Harmonic Degree')
+        self.power_reset.setVisible(self.stage in (1,2) or (self.stage==4 and view == 'Sound Power vs Harmonic Degree'))
         if view!=getattr(self,'_last_view_kind',None):
             self._last_view_kind=view
             if view in ('Fit error','Spatial error'):
@@ -600,7 +604,7 @@ class ProcessWorkspace(W.QWidget):
         }.get(kind)
         if suffix is None:
             suffix=f'stage{self.stage}_'+re.sub(r'[^a-z0-9]+','_',kind.lower()).strip('_')
-            if kind=='Sound Power vs Harmonic Degree':suffix+='_'+self.power_field.currentText().lower().replace(' ','_')
+            if kind == 'Sound Power vs Harmonic Degree':suffix+='_'+self.power_field.currentText().lower().replace(' ','_')
             if self.stage==1:suffix+='_'+Path(str(self.sample.currentData() or 'response')).stem
             elif self.stage==2:suffix+=f'_{float(self.sample.currentData() or 0):.1f}Hz'
             elif kind=='Spatial error':suffix+=f'_{self.frequency.value():.1f}Hz'

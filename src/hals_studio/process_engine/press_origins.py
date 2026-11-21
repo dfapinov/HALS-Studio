@@ -55,7 +55,7 @@ def search_one(xyz, p, f, n, seed, cfg, hull, runtime):
         if np.any(hull[:, :3]@origin+hull[:, 3] >= -1e-10):
             return 1e6
         try:
-            return min(prediction_fit(basis(xyz, origin, n, k), p)[1]['press_pct'], 1e6)
+            return min(prediction_fit(basis(xyz, origin, n, k, cfg.get('room_origin_m')), p)[1]['press_pct'], 1e6)
         except (ValueError, np.linalg.LinAlgError):
             return 1e6
     step = cfg['initial_simplex_step']/1000
@@ -66,7 +66,7 @@ def search_one(xyz, p, f, n, seed, cfg, hull, runtime):
     result = minimize(objective, start, method='Nelder-Mead', options=dict(
         maxiter=cfg['max_iterations'], initial_simplex=simplex, xatol=step/150, fatol=1e-5))
     origin = result.x
-    coeff, metric = prediction_fit(basis(xyz, origin, n, k), p)
+    coeff, metric = prediction_fit(basis(xyz, origin, n, k, cfg.get('room_origin_m')), p)
     if not np.isfinite(metric['press_pct']) or np.any(hull[:, :3]@origin+hull[:, 3] >= 0):
         raise ValueError(f'No usable leave-one-out prediction fit at {f:g} Hz, N={n}.')
     field = basis(observer_points(centre), origin, n, k)[:, ::2]@coeff[::2]
@@ -252,7 +252,7 @@ def finalize(rows, frequencies, geometry, cfg, runtime):
     orders = np.where(active & (ordinary < cap), lf, 0).astype(int)
     plan = dict(version=VERSION, names=list(cfg['press_names']), speed=cfg['speed_of_sound'], search_cap=cap,
         measurement_hash=cfg.get('press_measurement_hash'),
-        weighting=False,
+        weighting=False, room_origin_m=cfg.get('room_origin_m'),
         centre_m=list(cfg['grid_centre_m']), radius_m=cfg['grid_radius_m'], kr_offset=cfg['kr_offset'],
         range_hz=list(cfg['origin_test_range_hz']), field_limit_pct=5., power_limit_db=1.,
         anchors=[dict(frequency=float(x), order=rows[x]['press_order'], origin_mm=np.asarray(rows[x]['final_c']).tolist(),

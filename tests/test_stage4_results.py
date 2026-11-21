@@ -72,7 +72,10 @@ def test_reopened_stage4_spatial_view_without_solving(cached):
             pane.load_existing()
             pane.view.setCurrentText('Sound Power vs Harmonic Degree')
             assert pane.last_plot_error is None
-            assert pane.original_results.fig.axes[0].lines[0].get_label() == 'Total sound power'
+            assert pane.original_results.fig.axes[0].lines[0].get_label() == 'Total field pressure'
+            assert pane.view.findText('1 m Pressure vs Harmonic Degree') == -1
+            assert any('256 directions  |  1/24-octave targets' in text.get_text()
+                       for text in pane.original_results.fig.texts)
             assert [pane.power_field.itemText(i) for i in range(pane.power_field.count())] == ['Internal field','External field']
             internal = pane.original_results.fig.axes[0].lines[0].get_ydata().copy()
             pane.power_field.setCurrentText('External field')

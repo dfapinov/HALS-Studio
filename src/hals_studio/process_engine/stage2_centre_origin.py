@@ -349,7 +349,7 @@ def prediction_grid_scores(x, y, z, context):
     if np.any(hull[:, :3] @ offset + hull[:, 3] >= -1e-10):
         return float('inf'), float('inf')
     try:
-        metrics = [prediction_fit(basis(cfg['origin_grid_xyz'], offset, order, k), pressure)[1]
+        metrics = [prediction_fit(basis(cfg['origin_grid_xyz'], offset, order, k, cfg.get('room_origin_m')), pressure)[1]
                    for _, k, pressure in freq_data_list]
         return tuple(float(np.mean([m[key] for m in metrics])) for key in ('press_pct', 'training_pct'))
     except (ValueError, np.linalg.LinAlgError):
@@ -378,6 +378,8 @@ def solve_physics_3d(x, y, z, context):
         _, metrics_out = _solve_one_frequency(
             f_hz=f_hz, P_complex=P, coords_sph=(r_n, th_n, ph_n),
             order_N=safe_order, k_val=k,
+            room_coords=(translate_coordinates(r_geom, th_geom, ph_geom, np.asarray(cfg['room_origin_m']))
+                         if cfg.get('room_origin_m') is not None else None),
             noise_floor_start_db=cfg['noise_floor_start_db'],
             noise_floor_max_db=cfg['noise_floor_max_db'],
             max_lambda=cfg['max_lambda']
@@ -762,7 +764,8 @@ def run_origin_search(
     hold_origin_lf: bool = True,
     hold_origin_hf: bool = True, runtime=None,
     press_enabled: bool = False,
-    press_residual_seed: bool = False, press_blacklist: str = ''
+    press_residual_seed: bool = False, press_blacklist: str = '',
+    fixed_room_origin: bool = False
 ):
     from hals_studio.process_engine.runtime import EngineRuntime
     runtime = runtime or EngineRuntime()
@@ -818,6 +821,9 @@ def run_origin_search(
     from .utils import grid_reference
     centre, radii = grid_reference(r_arr, th_arr, ph_arr)
     cfg.update(kr_reference_radii=radii, grid_centre_m=centre.tolist(), grid_radius_m=float(max(radii)))
+    if fixed_room_origin:
+        cfg['room_origin_m'] = centre.tolist()
+        runtime.print(f"Fixed room origin (mm): {centre*1000}. Searching the outgoing origin.")
     if press_enabled and press_blacklist:
         from pathlib import Path
         excluded = {Path(line.strip()).name for line in Path(press_blacklist).read_text(encoding='utf-8-sig').splitlines()

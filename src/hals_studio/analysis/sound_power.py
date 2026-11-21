@@ -1,5 +1,13 @@
 """Relative coefficient power by spherical harmonic degree and source field."""
+from functools import lru_cache
+from pathlib import Path
+
 import numpy as np
+
+
+SPHERE_RADIUS_M = 1.0
+SPHERE_DIRECTIONS = 256
+SAMPLES_PER_OCTAVE = 24
 
 
 class PowerLegend:
@@ -108,32 +116,78 @@ def degree_power(freqs, coeffs, orders, speed=343.0, *, field='Internal field'):
     return power
 
 
-def sound_power_figure(path, field='Internal field'):
+@lru_cache(maxsize=2)
+def _sphere_pressure(path, modified_ns, size):
+    """Spatial mean-square pressure by degree and coherent total for both fields."""
+    from hals_studio.process_engine.harmonic_basis import build_field_matrix
+    from hals_studio.process_engine.stage3_spl_change import evaluation_sphere
+    from hals_studio.process_engine.stage3_optimize_she_settings import select_stage3_frequency_indices
+    from hals_studio.process_engine.utils import load_she_h5, translate_coordinates
+
+    data = load_she_h5(path)
+    freqs = data['freqs']
+    indices = select_stage3_frequency_indices(freqs, freqs.min(), freqs.max(), SAMPLES_PER_OCTAVE)
+    orders = data['N_used'][indices]
+    max_order = int(max(orders))
+    sphere = evaluation_sphere(SPHERE_DIRECTIONS, SPHERE_RADIUS_M)
+    speed = data.get('speed_of_sound_mps') or 343.
+    origins = data.get('origins_mm')
+    fixed = data.get('room_origin_mm')
+    energy = np.full((2, len(indices), max_order+1), np.nan)
+    total = np.empty((2, len(indices)))
+    for row, (index, order) in enumerate(zip(indices, orders)):
+        outgoing = np.zeros(3) if origins is None else origins[index]/1000.
+        room = outgoing if fixed is None else fixed/1000.
+        k = 2*np.pi*freqs[index]/speed
+        for field, (name, origin) in enumerate((('internal', outgoing), ('external', room))):
+            coords = translate_coordinates(*sphere, origin)
+            matrix, actual = build_field_matrix(coords, order, k, name)
+            if actual != order:
+                raise ValueError('Nonfinite field basis on the 1 m pressure sphere.')
+            weights = data['coeffs'][index, field:2*(order+1)**2:2]
+            # Each n block contains 2n+1 consecutive m coefficients.
+            by_degree = np.add.reduceat(matrix*weights, np.arange(order+1)**2, axis=1)
+            energy[field, row, :order+1] = np.mean(abs(by_degree)**2, axis=0)
+            total[field, row] = np.mean(abs(by_degree.sum(axis=1))**2)
+    return freqs[indices], energy, total
+
+
+def sound_power_figure(path, field='Internal field', *, pressure=False):
     from hals_studio.process_engine.utils import load_she_h5
     from matplotlib.figure import Figure
     from matplotlib.ticker import FuncFormatter
     from hals_studio.ui.plotting.plots import audio_frequency, audio_ticks
     from hals_studio.ui.viewer_theme import colour
 
-    data = load_she_h5(path)
-    freqs = np.asarray(data['freqs'])
-    speed = data.get('speed_of_sound_mps')
-    speed = 343.0 if speed is None else float(speed)
-    internal_power = degree_power(freqs, data['coeffs'], data['N_used'], speed,
-                                  field='Internal field')
-    power = (internal_power if field == 'Internal field' else
-             degree_power(freqs, data['coeffs'], data['N_used'], speed, field=field))
-    valid = np.isfinite(freqs) & (freqs > 0)
-    freqs, power = freqs[valid], power[valid]
-    if not len(freqs):
-        raise ValueError('No positive frequencies available for sound power.')
+    if pressure:
+        path = Path(path).resolve()
+        stat = path.stat()
+        freqs, energies, totals = _sphere_pressure(path, stat.st_mtime_ns, stat.st_size)
+        index = ('Internal field', 'External field').index(field)
+        power, total = energies[index], totals[index]
+        reference = np.concatenate((energies.ravel(), totals.ravel()))
+    else:
+        data = load_she_h5(path)
+        freqs = np.asarray(data['freqs'])
+        speed = data.get('speed_of_sound_mps')
+        speed = 343.0 if speed is None else float(speed)
+        internal_power = degree_power(freqs, data['coeffs'], data['N_used'], speed,
+                                      field='Internal field')
+        power = (internal_power if field == 'Internal field' else
+                 degree_power(freqs, data['coeffs'], data['N_used'], speed, field=field))
+        valid = np.isfinite(freqs) & (freqs > 0)
+        freqs, power = freqs[valid], power[valid]
+        if not len(freqs):
+            raise ValueError('No positive frequencies available for sound power.')
+        total = power.sum(axis=1)
+        reference = internal_power[valid].sum(axis=1)
     def levels(values):
         with np.errstate(divide='ignore', invalid='ignore'):
             return np.where(values > 0, 10*np.log10(values), np.nan)
     fig = Figure(figsize=(12, 7), layout='constrained')
     ax = fig.subplots()
-    ax.semilogx(freqs, levels(power.sum(axis=1)), color=colour('#47d7ec'),
-                linewidth=2.8, label='Total sound power' if field=='Internal field' else 'Total modal power', zorder=10)
+    ax.semilogx(freqs, levels(total), color=colour('#47d7ec'),
+                linewidth=2.8, label='Total field pressure' if pressure else 'Total sound power' if field=='Internal field' else 'Total modal power', zorder=10)
     palette = ['#ffba68', '#baacf8', '#7ae2b1', '#fa7b95', '#f3e69b',
                '#80baff', '#df9dd3', '#aec7d4']
     for degree in range(power.shape[1]):
@@ -142,8 +196,10 @@ def sound_power_figure(path, field='Internal field'):
                 linewidth=1.1, label=f'N={degree}')
     ax.set(title=f'Sound Power vs Harmonic Degree — {field}', xlabel='Frequency (Hz)',
            ylabel='Sound power (relative dB)' if field=='Internal field' else 'Modal power (relative dB)')
+    if pressure:
+        ax.set_ylabel("Spatial RMS pressure (relative dB)")
     # Keep both field views on the internal field's measurement-level range.
-    total_levels = levels(internal_power[valid].sum(axis=1))
+    total_levels = levels(reference)
     finite = total_levels[np.isfinite(total_levels)]
     if len(finite):
         top = 10*np.ceil((finite.max()+3)/10)
@@ -157,5 +213,8 @@ def sound_power_figure(path, field='Internal field'):
               ncol=min(7, power.shape[1]+1), fontsize=8, frameon=False)
     note = ('Outgoing coefficient power • Measurement level scale' if field=='Internal field' else
             'External coefficient power • Same scaling as internal • Measurement level scale')
+    if pressure:
+        note = (f"Sphere radius {SPHERE_RADIUS_M:g} m from measurement origin  |  "
+                f"{SPHERE_DIRECTIONS} directions  |  1/{SAMPLES_PER_OCTAVE}-octave targets")
     fig.supxlabel(note, fontsize=8)
     return fig

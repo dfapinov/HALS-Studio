@@ -6,7 +6,7 @@ from hals_studio import bootstrap
 
 MAIN = {
     1: ["fdw_oct_res", "fdw_max_cap_ms"],
-    2: ["freq_start_hz", "freq_end_hz"],
+    2: ["freq_start_hz", "freq_end_hz", "fixed_room_origin"],
     3: ["freq_end_hz", "freq_start_hz"],
     4: ["target_n_max"],
 }

@@ -58,6 +58,9 @@ def search_origins(request, runtime, out, filename, input_name):
         result = process_cache.hydrate_stage2(
             request.get("origin_result") or process_cache.load(request["cache"], 2), out / filename
         )
+        if ('fixed_room_origin' in v and
+                v['fixed_room_origin'] != (result[5].get('room_origin_m') is not None)):
+            raise ValueError('The room origin setting changed. Run Stage 2 again before editing or rescanning these origins.')
         for row in result[0].values():
             row.setdefault("original_c", np.array(row["final_c"]).copy())
             row.setdefault("original_error", row["error"])
@@ -149,6 +152,7 @@ def search_origins(request, runtime, out, filename, input_name):
             read_cache_file=request.get("origin_cache", ""),
             hold_origin_lf=v.get("hold_origin_lf", True),
             hold_origin_hf=v.get("hold_origin_hf", True),
+            fixed_room_origin=v.get('fixed_room_origin', False),
             press_enabled=True,
             press_residual_seed=v.get('press_residual_seed', False),
             press_blacklist='',
@@ -204,7 +208,7 @@ def search_origins(request, runtime, out, filename, input_name):
             index = int(np.argmin(abs(freqs-f)))
             pressure = np.array([d[name][index] for name in keys])
             k = 2*np.pi*f/cfg['speed_of_sound']
-            _, metric = prediction_fit(basis(xyz, np.asarray(row['final_c'])/1000, row['press_order'], k), pressure)
+            _, metric = prediction_fit(basis(xyz, np.asarray(row['final_c'])/1000, row['press_order'], k, cfg.get('room_origin_m')), pressure)
             row.update(error=metric['training_pct'], press_pct=metric['press_pct'],
                        press_evaluated_c=np.asarray(row['final_c']).copy(), press_reference_settled=None)
             runtime.print(f'Manual leave-one-out prediction origin at {f:g} Hz: fit error refreshed; original convergence check no longer applies.')

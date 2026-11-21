@@ -183,3 +183,30 @@ def test_legend_checkboxes_toggle_isolate_and_preserve_selection():
     # Rebuilding the plot for a field change retains the same selection.
     _, rebuilt, _ = plot(hidden)
     assert [i for i, line in enumerate(rebuilt.lines) if line.get_visible()] == [0, 7]
+
+def test_sparse_pressure_matches_analysis_at_displaced_origins(tmp_path):
+    import h5py
+    from hals_studio.analysis.sound_power import _sphere_pressure
+    from hals_studio.infrastructure.worker_pool import evaluate_task
+    from hals_studio.process_engine.stage3_spl_change import evaluation_sphere
+    path = tmp_path/'pressure.h5'
+    rng = np.random.default_rng(41)
+    coeff = rng.normal(size=(3, 18)) + 1j*rng.normal(size=(3, 18))
+    origins = np.array([[150, 0, 310], [180, 0, 350], [185, 0, 370]])
+    room = np.array([0, 0, 220])
+    with h5py.File(path, 'w') as h:
+        for key, value in dict(freqs=[100., 500., 3000.], coeffs=coeff, N_used=[2]*3,
+                               origins_mm=origins, room_origin_mm=room).items():
+            h[key] = value
+    freq, energy, total = _sphere_pressure(path, path.stat().st_mtime_ns, path.stat().st_size)
+    sphere = evaluation_sphere(256, 1.)
+    for idx, field in enumerate(('Internal', 'External')):
+        for n in (None, 0, 1, 2):
+            subset = coeff.copy()
+            if n is not None:
+                subset[:, :2*n**2] = 0
+                subset[:, 2*(n+1)**2:] = 0
+            _, pressure = evaluate_task((np.arange(3), freq, subset, np.full(3, 2),
+                                         *sphere, origins, field, 343., room))
+            actual = total[idx] if n is None else energy[idx, :, n]
+            np.testing.assert_allclose(actual, np.mean(abs(pressure)**2, axis=1))

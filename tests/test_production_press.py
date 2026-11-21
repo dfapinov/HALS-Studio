@@ -105,12 +105,16 @@ def test_stage2_npz_to_stage4_and_change_final_cap_without_searching(tmp_path,mo
     runtime=EngineRuntime(output=lambda _:None)
     result=run_origin_search(str(tmp_path),path.name,path.name,tuple(source*1000),.5,
         freq_start_hz=50,freq_end_hz=3200,target_n_max_origins=3,max_iterations=150,
-        press_enabled=True,press_residual_seed=prepass,press_blacklist=str(blacklist),
+        press_enabled=True,press_residual_seed=prepass,press_blacklist=str(blacklist),fixed_room_origin=prepass,
         optimize_speed_of_sound=False,use_process_pool=False,return_state=True,runtime=runtime)
     assert len(result[2])==99
     persist_origin_result(result,{},tmp_path,path.name,runtime)
     parsed=load_and_parse_npz(path);plan=press_origins.load_plan(parsed)
     assert plan['search_cap']==3 and 'target_max' not in plan and names[0] not in plan['names']
+    if prepass:
+        np.testing.assert_allclose(plan['room_origin_m'], (xyz.min(axis=0)+xyz.max(axis=0))/2)
+    else:
+        assert plan['room_origin_m'] is None
     modified=dict(parsed,complex_data=dict(parsed['complex_data']))
     modified['complex_data'][plan['names'][0]]=parsed['complex_data'][plan['names'][0]]+1
     with pytest.raises(ValueError):

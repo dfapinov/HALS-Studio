@@ -256,14 +256,14 @@ def draw_sound_power(host, workspace):
     r = p.results[p.stage]
     kind = p.view.currentText()
     from hals_studio.analysis.sound_power import sound_power_figure, PowerLegend
-    path=str(p.coefficient_path())
+    path=(str(p.coefficient_path()), kind)
     saved = {}
     if (getattr(self, 'power_legend_path', None) == path
             and getattr(self, 'config', {}).get('kind') == 'sound_power'
             and getattr(self, 'interaction', None) is not None):
         saved = {i: (ax.get_xlim(), ax.get_ylim())
                  for i, ax in enumerate(self.interaction.axes)}
-    self.show_figure(sound_power_figure(p.coefficient_path(),p.power_field.currentText()))
+    self.show_figure(sound_power_figure(p.coefficient_path(),p.power_field.currentText(), pressure=True))
     self.enable_plot_controls(self.fig.axes, 'sound_power', saved)
     if getattr(self,'power_legend_path',None)!=path:self.power_hidden=set();self.power_legend_path=path
     self.power_legend=PowerLegend(self.fig,self.power_hidden)
