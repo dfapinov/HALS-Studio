@@ -198,7 +198,8 @@ def draw_order_selection(host, workspace):
         radio.setChecked(opt['n']==p.order_choice.currentData())
         radio.toggled.connect(lambda on,n=opt['n']:p.order_choice.setCurrentIndex(p.order_choice.findData(int(n))) if on else None)
     if not group.checkedButton() and self.recommendation_buttons:self.recommendation_buttons[0].setChecked(True)
-    info=W.QLabel('Choose the recommendation to use in Stage 4. Growth optimisation runs there before the solve.')
+    info=W.QLabel('Choose the recommendation to use in Stage 4. Growth optimisation runs there before the solve.'
+                  if options else r.get('recommendation_note', 'No order recommendation is available.'))
     info.setWordWrap(True);attention_layout.addWidget(info)
     action=W.QPushButton();action.setObjectName('stage3_use_order');action.setFixedSize(184,38)
     action.clicked.connect(p.order_action);attention_layout.addWidget(action,alignment=C.Qt.AlignLeft)

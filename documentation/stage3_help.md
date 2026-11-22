@@ -66,9 +66,11 @@ When internal-to-external separation is usable:
 
 You can still select any of the other eligible suggestions.
 
+If no diagnostic yields an order that clears 20 dB, Stage 3 recommends the Directivity Change candidate when valid comparisons are available. It uses the full test band for this estimate, including any frequencies below the RFT boundary.
+
 ### Source to Room Field Ratio
 
-This graph shows the ratio of internal-field (source) energy to external-field (room) energy. It is the most direct metric for estimating how well the input data supports the maximum order of the solve.
+This graph shows the mean ratio of internal-field (source) energy to external-field (room) energy across the sampled test band. It is the most direct metric for estimating how well the input data supports the maximum order of the solve.
 
 In the reflection-free windowed range, the loudspeaker is expected to dominate the internal field while little energy should remain in the external room field because it has been removed by time windowing in Stage 1.
 
@@ -226,7 +228,7 @@ The selection rule is deliberately simple:
 
 If there is no earlier valid order, the lowest valid tested order is used. This rule always returns a candidate when valid directivity comparisons exist.
 
-When separation is usable, the directivity candidate is offered only if its internal-to-external ratio is greater than 20 dB. When separation is not usable, the directivity rule selects the order directly.
+When separation is usable, a directivity candidate above 20 dB is eligible alongside the other diagnostics. If no candidate clears the threshold, or if separation is unavailable, the directivity rule selects the order directly.
 
 ## What Stage 3 Saves
 

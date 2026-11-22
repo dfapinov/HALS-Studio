@@ -117,8 +117,9 @@ Only a band whose upper limit is below RFT is reset to the two octaves below tha
 limit. An above-RFT band with poor separation retains the entered limits.
 
 How we recommend an order
-Int/Ext mode: recommend the highest order among the eligible knee, sound-power,
-and directivity-change suggestions. Each must exceed 20 dB separation.
+Int/Ext mode: recommend the highest order among the knee, sound-power, and
+directivity-change suggestions that exceed 20 dB separation. If none qualifies,
+use the Directivity Change candidate as a fallback when one is available.
 SPL mode: first order within 1 dB of the minimum, then one order back.
 If acceptable separation is achieved only below N4, that is unusually limited
 except perhaps for a subwoofer. Check point count, spatial coverage, positioning,
@@ -162,9 +163,10 @@ def stage3_test_band(start_hz, end_hz, rft_hz=None):
 
 
 def recommended_stage3_choice(options):
-    """Choose the highest pre-qualified order; keep style priority for ties."""
+    """Prefer qualifying choices, then the highest order with style priority for ties."""
     keys = [key for key in STAGE3_CHOICE_STYLES if key in options]
-    return max(keys, key=lambda key: options[key]['n']) if keys else None
+    return max(keys, key=lambda key: (not options[key].get('separation_fallback', False),
+                                      options[key]['n'])) if keys else None
 
 
 def select_spl_tail_reference(orders, ratios, diagnostic):
@@ -279,8 +281,8 @@ def format_tail_power(db):
 
 
 TAIL_EXPLAINER = 'Sound Power Discarded'
-RATIO_EXPLAINER = ('Ratio of source to room field energy in the reflection-free windowed range.\n'
-                   'Larger is better for solve stability.')
+RATIO_EXPLAINER = ('Mean source-to-room field ratio across the sampled test band.\n'
+                   'Larger ratios indicate better separation within the reflection-free range.')
 
 
 def format_stage3_order_axis(ax):
@@ -616,6 +618,8 @@ def save_stage3_order_sweep_plot(orders, ratios, residuals=None, options=None, k
                 option = (options or {}).get(key)
                 if option:
                     prefix = 'Recommended' if key == recommendation else 'Back-up recommendation'
+                    if option.get('separation_fallback'):
+                        prefix += ' (directivity fallback)'
                     lines.append(f"\n{prefix}: {STAGE3_CHOICE_STYLES[key][2]}\n"
                                  f"Order {option['n']} - Int / Ext Ratio: {option['ratio']:.2f} dB\n"
                                  f"Sound Power Discarded: {format_tail_power(option.get('tail_db', np.nan))}")
@@ -985,13 +989,19 @@ def run_open_branch_optimizer(
     options = stage3_order_choices(n_vals, ratio_vals, err_vals, rolloff_knee, tail_power_vals, tail_reference['n'], tail_only=tail_only)
     spl_options, spl_reason = select_spl_order_choices(n_vals, ratio_vals, err_vals, spl_change)
     spl_option = spl_options.get('spl')
-    spl_candidate_note = (spl_reason
-                          if not spl_option else
-                          f"Directivity-change candidate N={spl_option['n']} does not exceed 20 dB Int/Ext separation.")
-    if spl_option and (tail_only or spl_option['ratio'] > SFS_ACCEPTABLE_RATIO_DB):
-        if tail_reference['n'] is not None and spl_option['n'] < tail_reference['n']:
-            spl_option['tail_db'] = tail_power_vals[n_vals.index(spl_option['n'])]
-        options['spl'] = spl_option
+    spl_candidate_note = spl_reason
+    if spl_option:
+        qualifies = np.isfinite(spl_option['ratio']) and spl_option['ratio'] > SFS_ACCEPTABLE_RATIO_DB
+        if not tail_only and not qualifies and not options:
+            spl_option['separation_fallback'] = True
+            spl_option['reason'] = ('No diagnostic candidate exceeded 20 dB separation. '
+                                    'This order is based on directivity change across the test band.')
+        if tail_only or qualifies or spl_option.get('separation_fallback'):
+            if tail_reference['n'] is not None and spl_option['n'] < tail_reference['n']:
+                spl_option['tail_db'] = tail_power_vals[n_vals.index(spl_option['n'])]
+            options['spl'] = spl_option
+        else:
+            spl_candidate_note = f"Directivity-change candidate N={spl_option['n']} does not exceed 20 dB Int/Ext separation."
     if spl_change is not None:
         spl_change['order_choices'] = {
             key: dict(n=v['n'], spl_db=v['spl_db'], label=v['label'],
@@ -1002,10 +1012,14 @@ def run_open_branch_optimizer(
 
     recommended = options[chosen_key] if chosen_key else None
     recommended_N = recommended['n'] if recommended else None
-    recommendation_reason = ('The highest eligible order among the Int/Ext, sound-power and directivity-change suggestions is recommended; each exceeds 20 dB separation.'
-                             if recommended else 'No candidate exceeds 20 dB separation. Adjust the test frequency range or check windowing, measurement quality and grid coverage; re-measure if needed.')
     if tail_only:
         recommendation_reason = spl_reason
+    elif not recommended:
+        recommendation_reason = f'No diagnostic candidate exceeded 20 dB separation. {spl_reason}'
+    elif recommended.get('separation_fallback'):
+        recommendation_reason = f"{recommended['reason']} {spl_reason}"
+    else:
+        recommendation_reason = 'The highest eligible order among the Int/Ext, sound-power and directivity-change suggestions is recommended; each exceeds 20 dB separation.'
     runtime.print("\n" + "="*65)
     runtime.print(" FINAL ORDER N RECOMMENDATION")
     runtime.print("="*65)
