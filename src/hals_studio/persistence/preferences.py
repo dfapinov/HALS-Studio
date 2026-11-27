@@ -1,6 +1,5 @@
 """Readable per-user JSON settings, with one-time migration from QSettings."""
 import json
-import os
 from pathlib import Path
 import shutil
 
@@ -8,6 +7,7 @@ from PySide6.QtCore import QSettings
 
 from hals_studio.bootstrap import RESOURCES
 from hals_studio.persistence.project_repository import write_project
+from hals_studio.user_paths import settings_directory
 
 
 class JsonSettings:
@@ -72,5 +72,4 @@ class JsonSettings:
 
 
 def studio_settings():
-    directory = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'HALS Studio' / 'settings'
-    return JsonSettings(directory, legacy=QSettings('HALS', 'Studio'))
+    return JsonSettings(settings_directory(), legacy=QSettings('HALS', 'Studio'))

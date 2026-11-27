@@ -221,11 +221,23 @@ For normal use, the Windows installer is the easiest way to run HALS Studio.
 
 > **HALS Studio is under active development.** Versions may change project compatibility, processing options or user-interface behaviour.
 
+## macOS Installer
+
+macOS users can download the prebuilt installer from the repository’s **Releases**. Separate native builds are provided for Apple Silicon Macs (`arm64`) and Intel Macs (`x86_64`).
+
+1. Open the **Releases** section of this repository.
+2. Download `HALS-Studio-macOS-arm64-<version>.dmg` for Apple Silicon or `HALS-Studio-macOS-x86_64-<version>.dmg` for Intel.
+3. Optionally verify the matching `.dmg.sha256` file with `shasum -a 256 -c` and its checksum filename.
+4. Open the DMG and drag **HALS Studio.app** to **Applications**.
+5. Eject the mounted disk image, then launch **HALS Studio** from Applications.
+
+The initial downloads are unsigned and not notarized. macOS may show a Gatekeeper warning on first launch: Control-click **HALS Studio.app**, choose **Open**, then confirm **Open**. If macOS still blocks the app, use **Open Anyway** in **System Settings → Privacy & Security** after attempting to launch it. Only bypass this warning for an installer downloaded from the official repository release.
+
 ---
 
 # Running From Source
 
-HALS Studio currently targets Windows.
+Source installation currently targets Windows. macOS users should use the packaged installer; source setup on macOS is not currently supported.
 
 ## Requirements
 
@@ -312,6 +324,8 @@ boundaries, development checks and remaining refactoring opportunities.
 ## User settings
 
 Windows settings are stored in `%LOCALAPPDATA%\HALS Studio\settings`:
+
+On macOS, settings are stored in `~/Library/Application Support/HALS Studio/settings`, and the processing cache is stored in `~/Library/Caches/HALS Studio/cache`.
 
 - `preferences.json`: application preferences, including theme and sidebar sizes.
 - `user-default-views.json`: the viewport template used for new projects and **Reset views**.
