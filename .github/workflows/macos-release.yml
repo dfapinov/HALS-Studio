@@ -59,8 +59,14 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           TEST_VERSION: ${{ inputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          version="${RELEASE_TAG:-$TEST_VERSION}"
+          if [[ "$EVENT_NAME" == 'push' ]]; then
+            version="0.1.0-dev.${RUN_NUMBER}"
+          else
+            version="${RELEASE_TAG:-$TEST_VERSION}"
+          fi
           if [[ "$version" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?)$ ]]; then
             version="${BASH_REMATCH[1]}"
           else
