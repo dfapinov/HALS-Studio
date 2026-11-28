@@ -1,6 +1,9 @@
 name: macOS installer
 
 on:
+  push:
+    branches:
+      - feature/macos-github-installer
   release:
     types: [published]
   workflow_dispatch:
