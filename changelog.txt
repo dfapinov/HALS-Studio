@@ -1,7 +1,16 @@
 30/11/26
 
-- Referenced CTA magnitude curves to 1 m in Analysis and Export. Added a
-  geometry-view warning for observation points inside the grid radius.
+- HALS Studio now loads the reflection-free time (RFT) saved by HALS Capture
+  each time a project opens. Previously, Studio saved a separate copy and used
+  it on reload, so later changes made in Capture were ignored.
+
+- Referenced CTA magnitude curves to 1 m in Analysis and Export.
+
+- The Analysis sphere reconstruction dialog and the Export geometry view now
+  warn when observation points fall inside the measurement-grid radius, where
+  predictions may be unreliable.
+
+
 
 29/11/26 - Stage 2 Live Updates
 
@@ -11,7 +20,9 @@
 29/11/26 - "BreakTheCap"
 
 - Fixed gain-dependent minimum-phase delay estimates in Analysis and Stage 5.
+
 - CTA aggregate FRDs now mark phase unavailable and write zero placeholders.
+
 - Sphere import now broadcasts each pole across azimuths and checks redundant
   pole responses for agreement.
 
