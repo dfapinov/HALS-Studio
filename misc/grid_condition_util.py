@@ -21,7 +21,7 @@ SPEED_SOUND   = 343.0                     # m/s
 # =================================================================
 
 def hankel1(n, z):
-    """Spherical Hankel function of the first kind."""
+    """First-kind basis for this conditioning diagnostic. HALS reconstruction uses h_n^(2) for outgoing sound with positive-time synthesis."""
     return spherical_jn(n, z) + 1j * spherical_yn(n, z)
 
 def _compute_grid_metrics(args):

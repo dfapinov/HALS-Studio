@@ -236,3 +236,49 @@ def test_cta_frd_offset_does_not_change_di(config, tmp_path):
         written = np.loadtxt(tmp_path/'cta_offset'/'CTA2034'/f'{name}.frd')
         offset = 0. if name in ('Response_SPDI', 'Response_ERDI') else 90.
         np.testing.assert_allclose(written[:, 1], level+offset, atol=5.1e-6)
+
+@pytest.mark.parametrize('mode', ['Arc sweep', 'CTA-2034'])
+def test_ir_peak_at_source_sample_rate(config, tmp_path, monkeypatch, capsys, mode):
+    frequencies = np.arange(0., 24001., 10.)
+    pressure = np.exp(-2j*np.pi*frequencies*.002)
+    def delayed_field(coords_sph, **kwargs):
+        return dict(freqs=frequencies, fs=96000.,
+                    complex=np.tile(pressure[:, None], (1, len(coords_sph))))
+    monkeypatch.setattr(original, 'evaluate_she_field', delayed_field)
+    direct(dict(config, mode=mode, subtract_tof='IR Peak', apply_mic_cal=False), tmp_path)
+    assert 'Detected IR peak at 2.000 ms' in capsys.readouterr().out
+
+@pytest.mark.parametrize('mode', ['IR Peak', 'Min Phase Ref'])
+@pytest.mark.parametrize('azimuth', [-90., 270.])
+def test_arc_sweep_reference_wraps_azimuth(config, tmp_path, monkeypatch, capsys, mode, azimuth):
+    f = np.arange(10., 24001., 10.)
+    def field(coords_sph, **kwargs):
+        phi = np.asarray(coords_sph)[:, 1]
+        delays = np.where(np.isclose((phi + 90 + 180) % 360 - 180, 0), .010, .003)
+        return dict(freqs=f, fs=48000., complex=np.exp(-2j*np.pi*f[:, None]*delays))
+    monkeypatch.setattr(original, 'evaluate_she_field', field)
+    direct(dict(config, mode='Arc sweep', direction='horizontal', zero_phi=azimuth,
+                offset_x=0., offset_y=0., offset_z=0., apply_mic_cal=False,
+                subtract_tof=mode), tmp_path)
+    assert 'at 10.000 ms' in capsys.readouterr().out
+
+@pytest.mark.parametrize('band', [(200, 1200), (20, 24000)])
+@pytest.mark.parametrize('gain_db', [-80, -40, 0, 20])
+def test_minimum_phase_delay_gain_invariance(band, gain_db):
+    from hals_studio.process_engine.stage5_pressure_utils import get_min_phase_delay
+    frequencies = np.arange(band[0], band[1]+1, 10.)
+    response = 10**(gain_db/20)*np.exp(-2j*np.pi*frequencies*.005)
+    assert get_min_phase_delay(response, frequencies, 343.) / 343. == pytest.approx(.005, abs=1e-9)
+
+def test_band_limited_wav_uses_44100(config, tmp_path, monkeypatch):
+    import soundfile as sf
+    f = np.arange(10., 20001., 10.)
+    def field(coords_sph, **kwargs):
+        response = np.exp(-2j*np.pi*f*.010)
+        return dict(freqs=f, fs=48000, complex=np.tile(response[:, None], (1, len(coords_sph))))
+    monkeypatch.setattr(original, 'evaluate_she_field', field)
+    direct(dict(config, mode='Arc sweep', range_deg=0, generate_ir_files=True,
+                subtract_tof='Off', apply_mic_cal=False), tmp_path, save=True)
+    samples, rate = sf.read(next(tmp_path.rglob('*.wav')))
+    assert rate == 44100
+    assert abs(np.argmax(np.abs(samples))/rate - .010) <= 1/rate

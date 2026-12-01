@@ -83,3 +83,22 @@ def test_short_capture_keeps_one_window():
     response,meta=process_single_ir(ir,48000,len(ir),freqs,0,5,12,50,3,.2,1.)
     assert len(meta['f_centers'])==1
     np.testing.assert_allclose(response[:-1],1)
+
+def test_direct_peak_at_start_precedes_reflection():
+    from hals_studio.process_engine.fdw_smoothing_core import get_earliest_significant_peak, process_single_ir
+    ir = np.zeros(4096)
+    ir[0], ir[240] = 1., .5
+    peak = get_earliest_significant_peak(ir, 48000, -12)
+    assert peak == 0
+    f = np.fft.rfftfreq(len(ir), 1/48000)
+    response, _ = process_single_ir(ir, 48000, len(ir), f, peak/48000, 5, 12, 200, 3, .2, 1.)
+    smooth = apply_complex_smoothing(f, response, 24, peak/48000)
+    assert abs(20*np.log10(abs(smooth[f == 12000][0]))) <= .01
+
+def test_earlier_direct_peak_survives_stronger_nearby_reflection():
+    from hals_studio.process_engine.fdw_smoothing_core import get_earliest_significant_peak
+    ir = np.zeros(256)
+    ir[50], ir[68] = .6, 1.
+    for threshold in (-6, -12, -20, -40):
+        assert get_earliest_significant_peak(ir, 48000, threshold) == 50
+    assert get_earliest_significant_peak(ir, 48000, -3) == 68

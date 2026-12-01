@@ -26,7 +26,7 @@ This script generates synthetic impulse responses (IRs) for any given measuremen
 A tool to investigate the properties of different measurement grid geometries. The primary means to do this is via visual inspection of the grid's ability for sound field separation. The script simulates an omnidirectional monopole at the centre of the grid and solves the SHE across a set frequency spectrum and target expansion Order (N).
 
 **Key Features:**
-* Evaluates **Field Separation Correlation**, calculating how well the grid can distinguish between sound radiating outward (the speaker) and sound radiating inward (zero/none in this simulated case, making mode leakage from issues like Bessel nulls and spatial aliasing highly visible).
+* Evaluates **Field Separation Correlation** to check how well the grid distinguishes the radiating source basis from the regular room-field basis. With no simulated room contribution, leakage into the room modes reveals limits of the sampling geometry.
 * Evaluates the **Condition Number**, which indicates how prone the linear algebra matrix is to amplifying noise and failing (ill-conditioning).
 * Evaluates **Spatial Aliasing**, measuring Gram matrix orthogonality to highlight spatial aliasing across the grid.
 * Evaluates **White Noise Amplification (WNA)**, quantifying how much the measurement grid amplifies uncorrelated sensor noise.

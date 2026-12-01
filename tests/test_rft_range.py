@@ -12,7 +12,8 @@ from hals_studio.process_engine.rft_range import default_lower_hz, project_rft_m
 def test_project_rft_migration_and_boundary():
     assert project_rft_ms({'stage1_vars': {'fdw_rft_ms': '8'}}) == '8'
     assert project_rft_ms({'stage1_vars': {'fdw_rft_ms': '8'},
-                           'stage3_vars': {'fdw_rft_ms': '10'}}) == '10'
+                           'stage3_vars': {'fdw_rft_ms': '10'}}) == '8'
+    assert project_rft_ms({'stage3_vars': {'fdw_rft_ms': '10'}}) == '10'
     assert default_lower_hz(5, 12) == 4000
     assert default_lower_hz(10, 12) == 2000
     assert transition_frequency_hz(10, 12) == transition_frequency_hz(5, 12) / 2
@@ -71,7 +72,9 @@ def test_stage3_controls_import_reset_and_manual_persistence(tmp_path):
             view.adopt_project()
         assert view.values[3]['fdw_rft_ms'] == '8'
         assert view.values[3]['freq_start_hz'] == '1800'
-        assert view.project_payload()['stage3_vars']['fdw_rft_ms'] == '8'
+        payload = view.project_payload()
+        assert payload['stage1_vars']['fdw_rft_ms'] == '8'
+        assert 'fdw_rft_ms' not in payload['stage3_vars']
         # Without an existing NPZ, new project settings remain the fallback.
         view.set_value(1, 'fdw_oct_res', 24)
         view.select_stage(3)

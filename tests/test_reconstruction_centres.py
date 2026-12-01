@@ -74,3 +74,30 @@ def test_offset_reconstruction_matches_exact_physical_points_and_cache(tmp_path)
     assert loaded.metadata['offset_m'] == offset
     assert loaded.metadata['centre_name'] == 'Tweeter'
     np.testing.assert_array_equal(loaded.pressure,sphere.pressure)
+
+def test_custom_cylindrical_centre_updates_offset_and_radius_warning(tmp_path, monkeypatch):
+    from hals_studio.ui.app import ReconstructionDialog
+    app = W.QApplication.instance() or W.QApplication([])
+    owner = W.QWidget()
+    path = tmp_path/'source.h5'
+    coefficients(path)
+    with h5py.File(path, 'a') as h:
+        h['grid_radius_m'] = .5
+        h['grid_centre_m'] = [0., 0., 0.]
+    dialog = ReconstructionDialog(path, owner)
+    dialog.radius.setValue(.6)
+    assert dialog.radius_warning.isHidden()
+    def add_centre(editor):
+        editor.findChild(W.QLineEdit).setText('Offset')
+        editor.findChild(W.QComboBox).setCurrentIndex(1)
+        radius, azimuth, height = editor.findChildren(W.QDoubleSpinBox)
+        radius.setValue(200)
+        azimuth.setValue(90)
+        return W.QDialog.Accepted
+    monkeypatch.setattr(W.QDialog, 'exec', add_centre)
+    dialog.centre.setCurrentIndex(dialog.centre.count()-1)
+    assert dialog.options()['centre_name'] == 'Offset'
+    np.testing.assert_allclose(dialog.options()['offset'], [0., .2, 0.], atol=1e-12)
+    assert not dialog.radius_warning.isHidden()
+    assert ReconstructionDialog(path, owner).centre.findText('Offset') >= 0
+    owner.close()

@@ -183,7 +183,12 @@ def get_min_phase_delay(p_complex, freqs, c_sound):
         raise ValueError("Minimum-phase delay requires increasing positive frequencies.")
 
     eps = np.finfo(float).eps
-    mag_db = 20.0 * np.log10(np.abs(p_complex) + eps)
+    magnitude = np.abs(p_complex)
+    peak = magnitude.max()
+    if not np.isfinite(peak) or peak == 0:
+        raise ValueError("Delay estimation requires a finite, nonzero response.")
+    p_complex = p_complex / peak
+    mag_db = 20.0 * np.log10(np.maximum(magnitude / peak, eps))
     fs_sim = 192000
     n_fft = 262144
     f_lin = np.fft.rfftfreq(n_fft, 1.0 / fs_sim)

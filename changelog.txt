@@ -1,3 +1,50 @@
+30/11/26
+
+- Referenced CTA magnitude curves to 1 m in Analysis and Export. Added a
+  geometry-view warning for observation points inside the grid radius.
+
+29/11/26 - Stage 2 Live Updates
+
+- Stage 2 now plots the HF -> LF and LF -> HF search origins as they are 
+  returned, using green and pink respecitivly. 
+
+29/11/26 - "BreakTheCap"
+
+- Fixed gain-dependent minimum-phase delay estimates in Analysis and Stage 5.
+- CTA aggregate FRDs now mark phase unavailable and write zero placeholders.
+- Sphere import now broadcasts each pole across azimuths and checks redundant
+  pole responses for agreement.
+
+- Fixed Stage 5 arc sweep timing for equivalent azimuths such as -90 and
+  270 degrees in both IR Peak and Min Phase Ref.
+
+- Fixed Stage 2 origin searches aborting when a low-frequency target rounded
+  to DC. The search now selects the nearest positive-frequency FFT bin.
+
+- Fixed direct-arrival detection at sample zero and when a stronger reflection
+  follows within 0.5 ms. FDW and IR Peak now use the earliest qualifying peak.
+
+- Fixed sweep and CTA-2034 IR Peak delay compensation for source rates such
+  as 96 kHz by using the same rate for synthesis and peak timing.
+
+- Fixed gain-dependent Stage 3 coefficient ratios and threshold decisions at
+  low levels. 
+
+
+21/11/26 - SHE Room Origin
+
+- Added independent SHE expansion origins for the internal source and external 
+  room fields. The internal source origin retains its frequency-dependent 
+  optimisation, while the external field origin defaults to a fixed position 
+  at the centre of the measurement grid. Empirical testing demonstrates 
+  significantly improved sound field separation at high frequencies.
+
+
+19/11/26
+
+- Fixed artificial spectral notches during IR export by keeping the original
+  FFT length and frequency grid.
+
 02/11/26
 
 - Added Global peak normalisation to Analysis balloon plots. One peak across

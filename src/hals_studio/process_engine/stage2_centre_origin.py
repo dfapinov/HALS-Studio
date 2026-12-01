@@ -147,6 +147,13 @@ def get_order_for_frequency(f_hz, manual_order_table, target_n_max_origins, N_gr
     return min(manual_order_table[sorted_cuts[-1]], N_cap)
 
 def build_stage2_frequency_targets(f_all, freq_start_hz, freq_end_hz, octave_resolution):
+    f_all = np.asarray(f_all)
+    positive_indices = np.flatnonzero(np.isfinite(f_all) & (f_all > 0))
+    if not positive_indices.size:
+        raise ValueError("Stage 2 requires at least one positive-frequency bin.")
+    if not 0 < freq_start_hz <= freq_end_hz:
+        raise ValueError("Stage 2 requires a positive, ordered frequency range.")
+    positive_freqs = f_all[positive_indices]
     target_freqs = []
     current_f = freq_start_hz
     while current_f <= freq_end_hz:
@@ -158,7 +165,7 @@ def build_stage2_frequency_targets(f_all, freq_start_hz, freq_end_hz, octave_res
     actual_freqs_asc = []
     f_indices_asc = []
     for tf in target_freqs:
-        idx = int(np.abs(f_all - tf).argmin())
+        idx = int(positive_indices[np.abs(positive_freqs - tf).argmin()])
         af = float(f_all[idx])
         if af not in actual_freqs_asc:
             actual_freqs_asc.append(af)

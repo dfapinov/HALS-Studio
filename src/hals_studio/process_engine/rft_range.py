@@ -15,6 +15,6 @@ def default_lower_hz(rft_ms, oct_res):
 
 
 def project_rft_ms(project):
-    # Stage 3 stores the Studio override; older measurement projects use Stage 1.
-    return project.get('stage3_vars', {}).get('fdw_rft_ms',
-        project.get('stage1_vars', {}).get('fdw_rft_ms', '5.0'))
+    # Older Studio projects may have stored the value only under Stage 3.
+    return project.get('stage1_vars', {}).get('fdw_rft_ms',
+        project.get('stage3_vars', {}).get('fdw_rft_ms', '5.0'))

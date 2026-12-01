@@ -15,7 +15,8 @@ def _worker(payload):
         while '\n' in pending[0]:
             line, pending[0] = pending[0].split('\n', 1)
             messages.put(('text', line+'\n'))
-    runtime = EngineRuntime(output=output, cancelled=cancelled.is_set)
+    runtime = EngineRuntime(output=output, cancelled=cancelled.is_set,
+                            on_result=lambda event: messages.put(('result', event)))
     from .press_origins import sweep_direction, refine_anchor
     if kind == 'refine':
         result = refine_anchor(data, runtime)
@@ -46,6 +47,8 @@ def _run(pool, tasks, runtime, label, total):
                     return
                 if kind == 'tick':
                     progress.advance()
+                elif kind == 'result':
+                    runtime.result(value)
                 else:
                     runtime.stream.write(value)
         with ThreadPoolExecutor(max_workers=1) as coordinator:

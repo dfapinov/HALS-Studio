@@ -253,19 +253,29 @@ def test_shared_pool_search_matches_threads_and_survives_cancellation():
     def run(runtime):
         return press_origins.run_search(frequencies, [0, 1, 2], names, spectra,
                                         geometry, cfg.copy(), [30., 10., 20.], runtime)
-    reference = run(EngineRuntime(output=lambda _: None))
+    local_results = []
+    reference = run(EngineRuntime(output=lambda _: None, on_result=local_results.append))
+    assert len([e for e in local_results if e['kind'] == 'origin_candidate']) == 6
+    assert len([e for e in local_results if e['kind'] == 'origin_selected']) == 3
     pool = SessionPool(2)
     try:
         pool.start()
         events = []
+        results = []
         runtime = EngineRuntime(output=lambda _: None, on_progress=events.append,
-                                pool_factory=lambda _: PoolView(pool))
+                                pool_factory=lambda _: PoolView(pool), on_result=results.append)
         actual = run(runtime)
         for f in frequencies:
             np.testing.assert_allclose(actual[f]['final_c'], reference[f]['final_c'], atol=1e-8)
             assert actual[f]['press_order'] == reference[f]['press_order']
             assert actual[f]['press_pct'] == pytest.approx(reference[f]['press_pct'])
         assert any(e['completed'] == e['total'] and e['total'] > 0 for e in events)
+        for direction in ('up', 'down'):
+            assert sorted(e['frequency'] for e in results if e.get('direction') == direction) == list(frequencies)
+        selected = {e['frequency']: e for e in results if e['kind'] == 'origin_selected'}
+        for f in frequencies:
+            np.testing.assert_allclose(selected[f]['coordinate_mm'], actual[f]['final_c'])
+            assert selected[f]['order'] == actual[f]['press_order']
         cancelled = [False]
         def progress(event):
             if event['completed']:
@@ -314,3 +324,12 @@ def test_rescan_score_maps_survive_viewer_cache_roundtrip(tmp_path):
     np.testing.assert_array_equal(restored['grid_residual'], grid/2)
     assert restored['grid_metric'] == 'prediction'
     assert restored['original_press_pct'] == 3.
+
+def test_stage2_search_targets_skip_dc_on_coarse_fft():
+    from hals_studio.process_engine.stage2_centre_origin import build_stage2_frequency_targets
+    axis = np.fft.rfftfreq(1024, 1/48000)
+    frequencies, indices = build_stage2_frequency_targets(axis, 20., 100., 1/6)
+    assert frequencies == [46.875, 93.75]
+    assert indices == [1, 2]
+    with pytest.raises(ValueError, match='positive-frequency bin'):
+        build_stage2_frequency_targets(axis[:1], 20., 100., 1/6)

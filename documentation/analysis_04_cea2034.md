@@ -12,7 +12,7 @@ These are **CEA2034-derived estimates from the reconstructed sphere**, using the
 
 The overview brings together **On axis**, **Listening window**, **Early reflections**, **Sound power**, **Predicted in-room** and the corresponding directivity-index curves. Compare the overall shape of the listening-window response with sound power and early reflections. Differences help explain how directional radiation may affect the balance of reflected sound.
 
-**Sound power DI** expresses the on-axis response relative to spatially averaged sound power; **Early reflections DI** compares listening window with early reflections. DI is a level difference, so an overall SPL offset does not move it. Check its separate scale when shown alongside magnitude curves.
+**Sound power DI** is the listening-window level minus the sound-power level at each frequency (ANSI/CEA-2034-A §5.2). **Early reflections DI** is the listening-window level minus the early-reflections level. Both are differences in dB, so an overall SPL offset cancels out. Check the DI scale when viewing these curves alongside magnitude curves.
 
 ## Top right (2): Reflection breakouts
 
@@ -31,3 +31,5 @@ In the **CEA2034** title menu, select individual summary or breakout curves to b
 [Workspace overview](analysis_00_workspace_overview.md) | [Sound field viewport](analysis_01_sound_field.md) | [Directivity viewport](analysis_02_directivity.md) | [Time viewport](analysis_03_time.md) | [CEA2034 viewport](analysis_04_cea2034.md)
 
 <!-- help-group: analysis -->
+
+Stage 5 CTA FRDs retain the on-axis pressure phase. Spatial energy averages and directivity indices have no unique phase. Their FRD headers identify the third column as an unavailable-phase placeholder containing zeros.

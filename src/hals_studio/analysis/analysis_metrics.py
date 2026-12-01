@@ -46,7 +46,8 @@ def cea2034(sphere, levels, axis=(0, 0)):
     coords, indices, _ = generate_cta2034_coords(1., 90-axis[1], axis[0])
     coords = np.array(coords)
     energy = sample_energy(sphere, 10**(levels/10), coords[:, 1], 90-coords[:, 0])
-    return calculate_cta2034_energy_metrics(energy, indices)
+    radius = getattr(sphere, "metadata", {}).get("radius_m", 1.)
+    return calculate_cta2034_energy_metrics(energy * radius**2, indices)
 
 
 def minimum_phase(freqs, magnitude):

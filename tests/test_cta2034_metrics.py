@@ -62,4 +62,10 @@ def test_analysis_export_agree_on_directional_field():
                            ('Response_PIR', 'Predicted in-room'), ('Response_SPDI', 'Sound power DI'),
                            ('Response_ERDI', 'Early reflections DI')]:
         np.testing.assert_allclose(exported[filename][0], analysis[name], atol=1e-12)
-        np.testing.assert_allclose(exported[filename][1], 0 if name.endswith(' DI') else np.rad2deg(.7))
+        np.testing.assert_allclose(exported[filename][1], np.rad2deg(.7) if name == 'On axis' else 0)
+
+    pressure[:, indices['H0']] *= 1j
+    rotated = calculate_cta2034_metrics(np.array([1000.]), pressure, indices, deviations)
+    for key in exported:
+        if key != 'Response_OnAxis':
+            np.testing.assert_allclose(rotated[key], exported[key], atol=1e-12)

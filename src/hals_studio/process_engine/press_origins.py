@@ -102,6 +102,8 @@ def sweep_direction(payload, runtime, advance):
             candidate = min((candidate, extra), key=lambda c: c['press_pct'])
         seed = candidate['origin']
         results[i] = candidate
+        runtime.result(dict(kind='origin_candidate', direction=direction, frequency=f,
+                            coordinate_mm=(candidate['origin']*1000).tolist()))
         runtime.print(f'{label}  {len(results):2d}/{len(anchor_f)} | {f:8.1f} Hz | error {candidate["press_pct"]:6.2f}%'+
                       ('' if candidate['converged'] else ' [limit]'))
         advance()
@@ -152,6 +154,9 @@ def refine_anchor(payload, runtime):
             reasons.append(f'N={cap-1} and N={cap} still differ by more than 5% pressure or 1 dB power')
     if reasons:
         runtime.print(f'Warning at {f:.2f} Hz: provisional result - '+ '; '.join(reasons)+'.')
+    runtime.result(dict(kind='origin_selected', frequency=float(f),
+                        coordinate_mm=row['final_c'].tolist(), order=int(selected),
+                        error=float(row['error']), press_pct=float(row['press_pct'])))
     return float(f), row
 
 
@@ -228,6 +233,7 @@ def run_search(frequencies, anchor_indices, names, spectra, geometry, cfg, tweet
 def finalize(rows, frequencies, geometry, cfg, runtime):
     """Save full-resolution origins/LF requirements, independent of the HF cap."""
     f = np.asarray(frequencies)
+    cfg['press_frequencies_hz'] = f.copy()
     anchors = np.array(sorted(rows))
     positions = np.array([rows[x]['final_c'] for x in anchors])
     if cfg.get('press_plan_version') != VERSION:

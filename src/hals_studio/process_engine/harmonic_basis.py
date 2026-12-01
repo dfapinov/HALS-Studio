@@ -5,7 +5,7 @@ from .utils import hankel2
 
 
 def build_field_matrix(coords_sph, order_N, k, field="total", room_coords=None):
-    """Evaluate the common acoustic basis; columns follow coefficient order."""
+    """HALS uses exp(+j omega t) synthesis: outgoing h_n^(2) = j_n - i y_n."""
     internal = field.lower() == "internal"
     external = field.lower() == "external"
     if room_coords is not None and not internal:

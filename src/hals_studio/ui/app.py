@@ -135,18 +135,25 @@ class ReconstructionDialog(W.QDialog):
         note = label("Evaluate the HALS sound field around +X (front), +Y (left), +Z (up).\nChoose a radius outside the source / scan boundary for outgoing-field analysis.", "muted")
         note.setWordWrap(True)
         form.addRow(note)
-        from hals_studio.analysis.reconstruction_centres import reconstruction_centres
+        from hals_studio.analysis.reconstruction_centres import reconstruction_centres, measurement_sphere
         from hals_studio.persistence.project_repository import read_project
         grid = {}
         project_path = getattr(parent, 'project_path', None)
-        if project_path:
-            grid = read_project(project_path).get('grid_vars', {})
+        project = read_project(project_path) if project_path and Path(project_path).is_file() else {}
+        grid = project.get('grid_vars', {})
+        self.project_key = str(Path(project_path).resolve()) if project_path else None
+        pending = getattr(parent, 'pending_analysis_centres', {})
+        self.custom_centres = dict(pending.get(self.project_key, project.get('analysis_centres', {})))
         export = getattr(parent, 'export_workspace', None)
         if export is not None and export.config.get('project_path') == project_path:
             grid = export.config.get('project_geometry', grid)
         self.centre = W.QComboBox()
         for title, xyz in reconstruction_centres(grid):
             self.centre.addItem(title, xyz)
+        for title, xyz in self.custom_centres.items():
+            self.centre.addItem(title, xyz)
+        self.centre.addItem('Custom...')
+        self.previous_centre = 0
         form.addRow('Reconstruction centre', self.centre)
         self.centre.setToolTip('Rebuilds the observation sphere for all Analysis plots around this point.')
         self.radius = number(2, .05, 100, " m", 3)
@@ -162,6 +169,7 @@ class ReconstructionDialog(W.QDialog):
         self.manual_padding.toggled.connect(self.padding.setEnabled)
         with ac.h5py.File(path, "r") as h:
             self.native_freqs = h["freqs"][:]
+            self.grid_envelope = measurement_sphere(h)
         available = self.native_freqs[np.isfinite(self.native_freqs) & (self.native_freqs > 0)]
         if len(available) < 2:
             raise ValueError("The coefficient file must contain at least two positive frequency bins.")
@@ -174,6 +182,14 @@ class ReconstructionDialog(W.QDialog):
                            ("Field component", self.mode), ("Lowest frequency", self.fmin), ("Highest frequency", self.fmax),
                            ("", self.manual_padding), ("Capture padding to remove", self.padding)):
             form.addRow(title, obj)
+            if obj is self.radius:
+                self.radius_warning = W.QLabel()
+                self.radius_warning.setStyleSheet("color: #ef6161")
+                self.radius_warning.setWordWrap(True)
+                form.addRow(self.radius_warning)
+        self.radius.valueChanged.connect(self.update_radius_warning)
+        self.centre.currentIndexChanged.connect(self.change_centre)
+        self.update_radius_warning()
         self.sampling_note = label("", "muted")
         self.sampling_note.setWordWrap(True)
         form.addRow(self.sampling_note)
@@ -190,6 +206,66 @@ class ReconstructionDialog(W.QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+    def update_radius_warning(self):
+        offset = self.centre.currentData()
+        message = ''
+        if self.grid_envelope is not None and offset is not None:
+            centre, grid_radius = self.grid_envelope
+            nearest = abs(self.radius.value() - np.linalg.norm(np.asarray(offset) - centre))
+            if nearest < grid_radius:
+                message = (f'Observation points lie inside the {grid_radius:.3f} m measurement-grid '
+                           'radius. Predictions there may be unreliable.')
+        self.radius_warning.setText(message)
+        self.radius_warning.setVisible(bool(message))
+
+    def change_centre(self, index):
+        if self.centre.itemData(index) is not None:
+            self.previous_centre = index
+            self.update_radius_warning()
+            return
+        self.centre.setCurrentIndex(self.previous_centre)
+        dialog = W.QDialog(self)
+        dialog.setWindowTitle('Custom reconstruction centre')
+        form = W.QFormLayout(dialog)
+        name = W.QLineEdit()
+        form.addRow('Name', name)
+        system = combo(['Cartesian', 'Cylindrical'])
+        form.addRow('Coordinates', system)
+        fields = [number(0, -100000, 100000, '', 3) for _ in range(3)]
+        labels = [W.QLabel() for _ in fields]
+        for caption, field in zip(labels, fields):
+            form.addRow(caption, field)
+        def show_system(index):
+            captions = ('Radius (mm)', 'Azimuth (deg)', 'Z (mm)') if index else ('X (mm)', 'Y (mm)', 'Z (mm)')
+            for caption, text in zip(labels, captions):
+                caption.setText(text)
+            fields[0].setMinimum(0 if index else -100000)
+        system.currentIndexChanged.connect(show_system)
+        show_system(0)
+        buttons = W.QDialogButtonBox(W.QDialogButtonBox.Cancel)
+        add = buttons.addButton('Add', W.QDialogButtonBox.AcceptRole)
+        add.setEnabled(False)
+        name.textChanged.connect(lambda text: add.setEnabled(bool(text.strip()) and self.centre.findText(text.strip()) < 0))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != W.QDialog.Accepted:
+            return
+        x, y, z = (field.value() for field in fields)
+        if system.currentIndex():
+            angle = np.deg2rad(y)
+            x, y = x*np.cos(angle), x*np.sin(angle)
+        xyz = [float(v)/1000 for v in (x, y, z)]
+        title = name.text().strip()
+        self.custom_centres[title] = xyz
+        index = self.centre.count() - 1
+        self.centre.insertItem(index, title, xyz)
+        self.centre.setCurrentIndex(index)
+        owner = self.parentWidget()
+        if not hasattr(owner, 'pending_analysis_centres'):
+            owner.pending_analysis_centres = {}
+        owner.pending_analysis_centres[self.project_key] = self.custom_centres.copy()
+
     def options(self):
         offset = self.centre.currentData()
         return dict(radius=self.radius.value(), step=[5, 10, 3, 2][self.step.currentIndex()],
@@ -204,7 +280,7 @@ class ReconstructionDialog(W.QDialog):
         if xyz.shape != (3,) or not np.isfinite(xyz).all():
             raise ValueError('Reconstruction centre requires three finite coordinates.')
         for index in range(self.centre.count()):
-            if ((name is None or self.centre.itemText(index) == name)
+            if (self.centre.itemData(index) is not None and (name is None or self.centre.itemText(index) == name)
                     and np.allclose(self.centre.itemData(index), xyz, rtol=0, atol=1e-9)):
                 self.centre.setCurrentIndex(index)
                 return

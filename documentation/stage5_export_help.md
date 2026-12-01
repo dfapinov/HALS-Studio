@@ -59,7 +59,7 @@ The extracted data can be used to generate impulse response WAV files by means o
 
 * These files always include the full TOF propagation delay, exactly like a physical impulse response measurement.
 * They can be imported into acoustic viewing software, crossover simulators, or used directly in a convolution engine to auralize the measured system.
-* **Sample Rates:** If the input data for the SHE was 44.1kHz, the IR generation will be 44.1kHz. If the input was 48kHz or higher, the IR export is capped at 48kHz, as the SHE processing is inherently limited to a 24kHz bandwidth.
+* **Sample rates:** Stage 5 synthesizes and writes WAVs at 44.1 kHz when the highest coefficient frequency is below 23 kHz, and at 48 kHz otherwise.
 
 ---
 
@@ -174,3 +174,5 @@ negative angles or both, always retaining the on-axis point when available.
 The shared rear point is labelled +180 or -180 to match the selected side.
 
 <!-- help-group: export -->
+
+CTA levels are reported at a 1 m equivalent. At the standard 2 m observation distance, this adds 6.02 dB to level curves. Directivity indices retain their level differences. A red warning in the geometry viewer identifies observation points inside the measured grid radius when the coefficient file provides the grid geometry.

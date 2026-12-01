@@ -145,7 +145,7 @@ def stage3_order_choices(orders, ratios, residuals, knee, tail_db, reference_n,
             continue
         idx = list(orders).index(n)
         if (not tail_only and
-                (not np.isfinite(ratios[idx]) or ratios[idx] <= SFS_ACCEPTABLE_RATIO_DB)):
+                (not (ratios[idx] > SFS_ACCEPTABLE_RATIO_DB))):
             continue
         result[key] = {'n': n, 'ratio': ratios[idx], 'err': residuals[idx],
                        'tail_db': tail_db[idx],
@@ -281,7 +281,7 @@ def format_tail_power(db):
 
 
 TAIL_EXPLAINER = 'Sound Power Discarded'
-RATIO_EXPLAINER = ('Mean source-to-room field ratio across the sampled test band.\n'
+RATIO_EXPLAINER = ('Mean source-to-room coefficient norm ratio across the sampled test band.\n'
                    'Larger ratios indicate better separation within the reflection-free range.')
 
 
@@ -497,7 +497,7 @@ def aggregate_internal_degree_power(fractions):
 
 
 def select_tail_reference(orders, ratios):
-    finite = [i for i, ratio in enumerate(ratios) if np.isfinite(ratio)]
+    finite = [i for i, ratio in enumerate(ratios) if not np.isnan(ratio)]
     if not finite:
         raise ValueError("No finite Int/Ext ratio available for a tail-power reference.")
     qualified = [i for i in finite if ratios[i] > SFS_ACCEPTABLE_RATIO_DB]
@@ -638,12 +638,24 @@ def save_stage3_order_sweep_plot(orders, ratios, residuals=None, options=None, k
 
 
 def calc_internal_external_ratio(coeffs):
-    eps = np.finfo(float).eps
-    C_coeffs = coeffs[0::2]  
-    D_coeffs = coeffs[1::2]  
-    pwr_C = np.sum(np.abs(C_coeffs)**2)
-    pwr_D = np.sum(np.abs(D_coeffs)**2)
-    return 10 * np.log10((pwr_C + eps) / (pwr_D + eps))
+    from scipy.linalg import norm
+
+    source = norm(np.asarray(coeffs)[0::2])
+    room = norm(np.asarray(coeffs)[1::2])
+    if room == 0:
+        return np.inf if source else np.nan
+    if source == 0:
+        return -np.inf
+    return 20 * (np.log10(source) - np.log10(room))
+
+
+def mean_field_ratio(ratios):
+    values = np.asarray(ratios)
+    values = values[~np.isnan(values)]
+    if not values.size or (np.isposinf(values).any() and np.isneginf(values).any()):
+        return np.nan
+    return np.mean(values)
+
 
 def _worker(args):
     f, Pk, r_k, th_k, ph_k, N, st_db, mx_db, lam, base_norm, c_sound, kr_offset, *reference = args
@@ -851,7 +863,7 @@ def run_open_branch_optimizer(
         results = {}
         for key, values in agg.items():
             power_db, count = aggregate_internal_degree_power(values['degree_fraction'])
-            results[key] = {'ratio_db': np.mean(values['ratio']), 'err': np.mean(values['err']),
+            results[key] = {'ratio_db': mean_field_ratio(values['ratio']), 'err': np.mean(values['err']),
                             'internal_degree_power_db': power_db, 'internal_degree_sample_count': count,
                             'internal_degree_shares': values['shares'],
                             'limited_degree_shares': values['limited_shares']}
@@ -904,11 +916,11 @@ def run_open_branch_optimizer(
         runtime.print(f"           Degree N internal power share: {data['internal_degree_power_db']:.2f} dB "
               f"({data['internal_degree_sample_count']}/{len(test_indices)} frequencies)")
 
-    best_sfs_idx = int(np.argmax(ratio_vals))
+    best_sfs_idx = int(np.nanargmax(ratio_vals)) if not np.all(np.isnan(ratio_vals)) else 0
     best_sfs_N = n_vals[best_sfs_idx]
     best_sfs_ratio = ratio_vals[best_sfs_idx]
     best_sfs_err = err_vals[best_sfs_idx]
-    separation_available = any(np.isfinite(r) and r > SFS_ACCEPTABLE_RATIO_DB for r in ratio_vals)
+    separation_available = any(r > SFS_ACCEPTABLE_RATIO_DB for r in ratio_vals)
     tail_only = below_rft or not separation_available
     ratio_note = ''
     if tail_only:
@@ -991,7 +1003,7 @@ def run_open_branch_optimizer(
     spl_option = spl_options.get('spl')
     spl_candidate_note = spl_reason
     if spl_option:
-        qualifies = np.isfinite(spl_option['ratio']) and spl_option['ratio'] > SFS_ACCEPTABLE_RATIO_DB
+        qualifies = spl_option['ratio'] > SFS_ACCEPTABLE_RATIO_DB
         if not tail_only and not qualifies and not options:
             spl_option['separation_fallback'] = True
             spl_option['reason'] = ('No diagnostic candidate exceeded 20 dB separation. '
@@ -1033,7 +1045,7 @@ def run_open_branch_optimizer(
         warning = recommendation_reason
     if not tail_only and best_sfs_ratio <= SFS_ACCEPTABLE_RATIO_DB:
         warning = NO_SEPARATION_NOTE
-    qualifying_orders = [n for n, r in zip(n_vals, ratio_vals) if np.isfinite(r) and r > SFS_ACCEPTABLE_RATIO_DB]
+    qualifying_orders = [n for n, r in zip(n_vals, ratio_vals) if r > SFS_ACCEPTABLE_RATIO_DB]
     if not tail_only and qualifying_orders and max(qualifying_orders) < 4:
         warning += ' Only very low orders achieved acceptable separation. This may be reasonable for a subwoofer. For other drivers, check measurement-point count, spatial coverage, positioning accuracy and the test band.'
 

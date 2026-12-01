@@ -34,6 +34,12 @@ class EngineRuntime:
     on_progress: Callable[[dict], None] | None = None
     pool_factory: Callable | None = None
     cancelled: Callable[[], bool] = lambda: False
+    on_result: Callable[[dict], None] | None = None
+
+    def result(self, event):
+        self.check()
+        if self.on_result is not None:
+            self.on_result(event)
 
     def check(self):
         if self.cancelled():

@@ -158,6 +158,82 @@ def draw_origin_grid(host, workspace):
     return view
 
 
+def draw_harmonic_degree(host, workspace):
+    from types import SimpleNamespace
+    from matplotlib.ticker import MaxNLocator, FuncFormatter, NullFormatter
+    from .plots import audio_frequency, audio_ticks
+    from hals_studio.process_engine.press_origins import plain_orders
+
+    result = workspace.results[2]
+    cfg = result[5]
+    fig = Figure(figsize=(12, 6), layout='constrained')
+    ax = fig.subplots()
+    plan = cfg.get('press_plan')
+    lf_orders = cfg.get('press_lf_orders')
+    if plan is None or lf_orders is None:
+        ax.set_axis_off()
+        ax.text(.5, .5, 'Rerun Stage 2 to generate the harmonic degree schedule.',
+                ha='center', va='center', transform=ax.transAxes)
+        return SimpleNamespace(fig=fig)
+    frequencies = cfg.get('press_frequencies_hz')
+    if frequencies is None:
+        frequencies = result[1]
+    if frequencies is None:
+        path = workspace.measurement_path()
+        if path is None:
+            raise ValueError('The measurement NPZ is needed to load the saved schedule frequencies.')
+        with np.load(path, allow_pickle=True) as data:
+            frequencies = data['freqs']
+    frequencies = np.asarray(frequencies)
+    lf_orders = np.asarray(lf_orders)
+    if frequencies.shape != lf_orders.shape:
+        raise ValueError('Saved harmonic degree schedule does not match the frequency bins. Rerun Stage 2.')
+    valid = (frequencies > 0) & (frequencies <= 24000)
+    f = frequencies[valid]
+    if not len(f):
+        raise ValueError('The saved schedule has no positive frequency bins.')
+    cap = int(plan['search_cap'])
+    stage2 = np.maximum(plain_orders(f, plan['radius_m'], plan['speed'], cap, plan['kr_offset']), lf_orders[valid])
+    ax.step(f, stage2, where='post', color='#47d7ec', linewidth=1.8,
+            label='Stage 2 selected schedule')
+    anchors = plan['anchors']
+    ax.plot([a['frequency'] for a in anchors], [a['order'] for a in anchors],
+            'o', color='#47d7ec', markersize=4, label='Tested degrees')
+    provisional = [a for a in anchors if a.get('reference_settled') is False or any(
+        c['order'] == a['order'] and not c.get('adequate', True) for c in a.get('candidates', []))]
+    if provisional:
+        ax.scatter([a['frequency'] for a in provisional], [a['order'] for a in provisional],
+                   marker='x', s=65, color='#fa7b95', zorder=5, label='Provisional / threshold warning')
+    target = min(int(workspace.values[4]['target_n_max']), int(cfg['N_grid']))
+    preview = np.maximum(plain_orders(f, plan['radius_m'], plan['speed'], target, plan['kr_offset']), lf_orders[valid])
+    ax.step(f, preview, where='post', color='#ffba68', linestyle='--',
+            label=f'Stage 4 KR preview (maximum N={target})')
+    notes = []
+    if provisional:
+        notes.append(f'{len(provisional)} tested frequencies have provisional results; review their Stage 2 warnings.')
+    if np.any(lf_orders > target):
+        notes.append('Stage 4 maximum is below a selected LF degree; increase the maximum before solving.')
+    if workspace.values[4]['use_manual_table']:
+        notes.append('A manual order table is selected. The saved Stage 2 schedule requires automatic orders.')
+    elif workspace.values[4]['condition_preflight'] and target > cap:
+        notes.append('Stage 4 growth optimisation may move the HF transitions shown in the preview.')
+    else:
+        notes.append('Stage 4 preview combines the saved LF degrees with the KR rule and current maximum.')
+    ax.set_title('Harmonic Degree vs Frequency')
+    ax.set_xlabel('Frequency (Hz)')
+    ax.set_ylabel('Harmonic degree N')
+    ax.set_xscale('log')
+    ax.set_xlim(f[0], max(f[-1], f[0]*1.01))
+    ax.set_xticks(audio_ticks(f[0], f[-1]))
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: audio_frequency(v)))
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.grid(True, which='both', alpha=.3)
+    ax.legend(loc='best', fontsize=9)
+    fig.supxlabel('\n'.join(notes), fontsize=9)
+    return SimpleNamespace(fig=fig)
+
+
 def draw_order_selection(host, workspace):
     self, p = host, workspace
     r = p.results[p.stage]
@@ -304,6 +380,7 @@ RENDERERS = {
     (1, None): draw_fdw,
     (2, 'Validation'): draw_origin_validation,
     (2, '3D coordinate cloud'): draw_origin_cloud,
+    (2, 'Harmonic Degree vs Frequency'): draw_harmonic_degree,
     (2, None): draw_origin_grid,
     (3, None): draw_order_selection,
     (4, 'Spatial error'): draw_spatial_error,

@@ -92,39 +92,16 @@ Many acoustic analysis tools downsample high-resolution FFT data, that is intrin
 While we process linear bins, the solver implements an optional High-Frequency (HF) cap. If you input a 96 kHz sample rate measurement, there is no value in solving thousands of ultrasonic frequency bins. At those ultra-short wavelengths, the physical measurement grid is far too sparse to support field separation. Capping the maximum frequency saves CPU time. A modern multi-core processor is able to process the dense linear solve in a reasonable timeframe – expect from 5 minutes to 30 minutes depending on the maximum length of window (and thus FFT) used in the stage 1 FDW processing.
 
 ### 7. The Physics and the Mathematics
-**Mixed Dual Basis: Separating Wave Fields**
-While it is common to describe Sound Field Separation (SFS) using "time of arrival" intuition—where sound from an internal source hits the inner measurement grid before the outer grid, and vice versa for an external source—this intuition can be misleading. Timing and phase changes over small radial differences (e.g., 50 mm) are microscopic at low frequencies. If SFS relied solely on timing, performance would degrade at low frequencies; in practice, the opposite is true.
+HALS uses the engineering FFT convention throughout. The forward transform uses $e^{-j\omega t}$ and synthesis uses $e^{+j\omega t}$. With this pair, a delay $\tau$ multiplies the spectrum by $e^{-j\omega\tau}$.
 
-Instead of "timing" the sound, the solver identifies radiation characteristics and the specific shape of the pressure decay across the measurement volume.
+**The loudspeaker field.** Outside the source, HALS uses the outgoing spherical Hankel function $h_n^{(2)}(kr)=j_n(kr)-i y_n(kr)$, where $i$ denotes the imaginary unit. Its far-field radial phase varies as $e^{-ikr}$. Combined with positive-time synthesis, a point of constant phase moves toward increasing radius. The first-kind function $h_n^{(1)}=j_n+i y_n$ describes the incoming radial solution. Textbooks that use $e^{-i\omega t}$ for synthesis reverse those direction assignments.
 
-**The Internal Source (The Loudspeaker)**
-* **Radial Decay:** Sound from an internal source decays as it moves outward, away from the origin.
-* **Net Energy Flow:** There is a net positive flow of energy leaving the measurement surface.
-
-**The External Source (The Room)**
-* **Radial Decay:** The external source field decays as it moves inward toward the origin, but then exits through the opposite side.
-* **The "Standing" Component:** Because the inward-moving energy is matched by the outward-moving "exit" energy, they superimpose. On the measurement surface, these components are balanced.
-* **Net Zero Energy Flow:** There is no total energy entering or exiting the measurement volume for the room field; it is oscillating rather than radiating.
-
-By measuring at multiple radii, the solver identifies whether the shape of the pressure decay matches a radiating source or a non-radiating, balanced room field. The solver employs a dual basis to represent each radiation characteristic:
-* **A Radiating Field (Internal Source):** Sound traveling outward from the source, represented by Spherical Hankel functions of the second kind ($h_n^{(2)}$).
-* **A Non-Radiating Field (External Source):** Represented by Spherical Bessel functions of the first kind ($j_n$).
-
-**Addressing Discrepancies with Academic Texts**
-In many physics texts, spherical harmonics and sound field separation are represented by incoming ($h_n^{(1)}$) and outgoing ($h_n^{(2)}$) Hankel functions. However, as established, the external room field is not purely incoming. In a "pure Hankel basis," the physically relevant room field is a combination of $h_n^{(1)}$ and $h_n^{(2)}$. For interior acoustics, the Spherical Bessel function ($j_n$) is more physically intuitive because it is regular (finite) at the origin and represents both parts of the external source as it travels through the measurement volume.
-
-**The FFT Time Convention and $h_n^{(2)}$**
-In academic literature, harmonic wave propagation is often defined using the $e^{-i\omega t}$ time convention, which pairs with Hankel functions of the first kind ($h_n^{(1)}$) to describe outgoing waves. However, DSP and FFT algorithms typically utilize the $e^{+j\omega t}$ convention.
-
-To avoid cluttering the code with multiple complex conjugations when moving between the "audio world" and the "math world," this solver uses the $e^{+j\omega t}$ convention consistent with the FFT pipeline. Consequently, **Spherical Hankel functions of the second kind ($h_n^{(2)}$)** are used to represent the outgoing wave field. While this may appear "backward" to a pure mathematician, it is the correct physical representation for this specific time convention.
+**The room field.** HALS represents sources outside the measurement volume with spherical Bessel functions $j_n(kr)$, which remain finite at the expansion origin. Each radial mode satisfies $j_n=(h_n^{(1)}+h_n^{(2)})/2$. For example, a plane wave from a distant source can enter one side of the measurement volume and leave the other. Its energy flows locally even though its net time-averaged flux through a closed surface in a source-free, lossless region is zero.
 
 ### 8. The Case for SFS in the RFT Range
-It might seem counter-intuitive to perform sound field separation on data that has already been windowed to remove reflections, but utilizing the dual basis in the RFT zone is significantly more robust for three key reasons:
 
-1.  **Environmental Noise as an Incoming Field:** Even if the windowed RFT zone is 100% reflection free, it still contains environmental noise—HVAC systems, computer fans, or distant traffic. Physically, this noise is an external (converging) field. If you force the solver to fit this noise using only outgoing Hankel terms, you introduce fit errors because the mathematical model does not match the physical reality of the noise.
-2.  **The Propagation:** If an incoming field is incorrectly fitted using outgoing terms, the resulting model is only valid at the exact measurement radius.
-    * **The Mismatch:** Outgoing Hankel functions are designed to decay as they move outwards away from the origin. This is opposite of the physical incoming field, that decays as it propagates inward to the origin.
-    * **The Result:** When you propagate the sound field outwards (e.g., from a 0.2m grid to a 2.0m observation point), the radiation characteristics applied to that "hidden" incoming noise become invalid. The coefficients will cause the pressure level to grow in a non-physical way, causing the SPL response to "blow up" at the evaluation point.
+1. **External sound.** Windowing can exclude delayed reflections while leaving coherent sound from an external source. The regular basis gives the solver a way to represent that contribution.
+2. **Propagation.** Outgoing and regular modes have different radial dependence. A fit that assigns room sound to the loudspeaker can match pressures at the microphones yet predict incorrect levels and phase at another radius.
 3.  **The Transition:** SFS is desirable below the RFT range; if it was not used above the RFT range, a merge would be required between the dual and single basis data. Ensuring such a transitional merge is always accurate presents a challenge.
 
 ### Conclusion: Robustness Through Field Separation

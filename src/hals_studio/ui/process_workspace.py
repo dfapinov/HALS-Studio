@@ -13,13 +13,14 @@ from pyvistaqt import QtInteractor
 import pyvista as pv
 
 SCHEMA=json.loads((bootstrap.RESOURCES/'process_schema.json').read_text(encoding='utf-8'))
-VIEWS={1:['FDW results'],2:['Validation','3D coordinate cloud','3D grid scan'],3:['Order recommendations'],4:['Fit error','Condition number','Spatial error','Sound Power vs Harmonic Degree']}
+VIEWS={1:['FDW results'],2:['Validation','3D coordinate cloud','3D grid scan','Harmonic Degree vs Frequency'],3:['Order recommendations'],4:['Fit error','Condition number','Spatial error','Sound Power vs Harmonic Degree']}
 
 class ProcessWorkspace(W.QWidget):
     def __init__(self,owner):
         super().__init__();self.owner=owner;self.stage=1;self.job=False;self.results={};self.loaded=None;self.host=None;self.buffer='';self.plotter=None;self.stage1_settings={}
         self.rft_supplied=True;self.tweeter_supplied=True;self.filter_ir_filenames=False;self.wav_recovery=False
         self.origin_edits_pending=False
+        self.live_origins = None
         self.values={int(i):{k:deepcopy(s['default']) for k,s in fields.items()} for i,fields in SCHEMA.items()}
         self.manual_table={350.:3,500.:4,625.:5,750.:6,875.:7,1500.:8,2100.:9,2800.:10,3500.:11,4100.:12,4600.:13,5000.:14,6000.:15}
         self.toolbar=W.QWidget();row=W.QHBoxLayout(self.toolbar);row.setContentsMargins(0,0,0,0);self.stage_buttons=[]
@@ -196,7 +197,8 @@ class ProcessWorkspace(W.QWidget):
         for stage in range(1,5):
             for key,spec in SCHEMA[str(stage)].items():self.set_value(stage,key,data.get(f'stage{stage}_vars',{}).get(key,spec['default']))
         if 'fixed_room_origin' not in data.get('stage2_vars', {}):
-            self.set_value(2, 'fixed_room_origin', data.get('stage4_vars', {}).get('fixed_room_origin', False))
+            self.set_value(2, 'fixed_room_origin', data.get('stage4_vars', {}).get(
+                'fixed_room_origin', SCHEMA['2']['fixed_room_origin']['default']))
         if 'condition_preflight' not in data.get('stage4_vars',{}):
             self.set_value(4,'condition_preflight',data.get('stage3_vars',{}).get('condition_preflight',True))
         from hals_studio.process_engine.rft_range import project_rft_ms
@@ -238,7 +240,9 @@ class ProcessWorkspace(W.QWidget):
         return dict(stage=self.stage,input_ir_folder=self.ir_folder.text(),
                     manual_scan_bounds=sorted(self.pages.manual_scan_bounds))
     def project_payload(self):
-        return dict(input_ir_folder=self.ir_folder.text(),measurement_metadata=dict(rft_supplied=self.rft_supplied,tweeter_supplied=self.tweeter_supplied,wav_recovery=self.wav_recovery,filter_ir_filenames=self.filter_ir_filenames),project_name=self.project_name.text().strip(),**{f'stage{s}_vars':deepcopy(v) for s,v in self.values.items()},stage4_manual_table=self.manual_table,
+        stages = {f'stage{s}_vars': deepcopy(v) for s, v in self.values.items()}
+        stages['stage1_vars']['fdw_rft_ms'] = stages['stage3_vars'].pop('fdw_rft_ms')
+        return dict(input_ir_folder=self.ir_folder.text(),measurement_metadata=dict(rft_supplied=self.rft_supplied,tweeter_supplied=self.tweeter_supplied,wav_recovery=self.wav_recovery,filter_ir_filenames=self.filter_ir_filenames),project_name=self.project_name.text().strip(),**stages,stage4_manual_table=self.manual_table,
             global_vars=dict(enable_manual_speed_of_sound=self.manual_speed.isChecked(),speed_of_sound=str(self.speed.value())))
     def save_pending_origins(self):
         if not self.origin_edits_pending:return
@@ -318,6 +322,10 @@ class ProcessWorkspace(W.QWidget):
             if 2 not in self.results:return
             request['rescan']=[float(self.sample.currentData())]
         self.active_request=request;self._cli_line='';self.start_host();self.job=True;self.active_stage=self.stage;self.run_button.setEnabled(False);self.cancel_button.setEnabled(True)
+        if self.stage == 2 and action == 'run':
+            self.live_origins = {'up': {}, 'down': {}, 'selected': {}}
+            self.view.setCurrentText('Validation')
+            self.draw()
         self.refresh_order_action()
         self.log.appendPlainText(f'\nStage {self.stage} - {action} - {name}\n')
         from hals_studio.infrastructure.process_job import ProcessJob
@@ -326,11 +334,25 @@ class ProcessWorkspace(W.QWidget):
         jobs.track('process', self.host, self.cancel)
         self.host.message.connect(self.append_output)
         self.host.progress.connect(self.processing_progress)
+        self.host.result_ready.connect(self.processing_result)
         self.host.completed.connect(self._receive_completion)
         self.host.finished.connect(self._host_completed)
         if hasattr(self.owner,'progress'):
             self.owner.progress.setRange(0,0);self.owner.progress.show();self.owner.statusBar().showMessage(f'Stage {self.stage}: preparing… | ETA estimating…')
         self.host.start()
+    @C.Slot(dict)
+    def processing_result(self, event):
+        if not self.job or self.active_stage != 2 or self.live_origins is None:
+            return
+        kind = event.get('kind')
+        if kind == 'origin_candidate':
+            self.live_origins[event['direction']][event['frequency']] = event
+        elif kind == 'origin_selected':
+            self.live_origins['selected'][event['frequency']] = event
+        else:
+            return
+        if self.stage == 2 and self.view.currentText() == 'Validation':
+            self.draw()
     def processing_progress(self,event):
         if not self.job or not hasattr(self.owner,'progress'):return
         self.display_processing_progress(event)
@@ -382,9 +404,12 @@ class ProcessWorkspace(W.QWidget):
 
     def finished(self,event):
         self.job=False;self.run_button.setEnabled(True);self.cancel_button.setEnabled(False)
+        self.live_origins = None
         self.end_processing_progress('Processing complete' if event['ok'] else 'Processing failed — see CLI output')
         self.refresh_order_action()
-        if not event['ok']:return
+        if not event['ok']:
+            self.draw()
+            return
         stage=int(event['stage'])
         if event.get('preview_only'):
             self.results[2]=event['result'];self.origin_edits_pending=True
@@ -565,6 +590,10 @@ class ProcessWorkspace(W.QWidget):
         if view=='3D grid scan':self.prepare_slice()
         self.error_units.setVisible(view=='Fit error');self.threshold.hide()
         r=self.results.get(self.stage);self.chart.fig.clear();ax=self.chart.fig.add_subplot();self.stack.setCurrentWidget(self.chart)
+        if self.stage == 2 and view == 'Validation' and self.live_origins is not None:
+            self.original_results.draw_live_origins(self)
+            self.stack.setCurrentWidget(self.original_results)
+            return
         if r is None:ax.set_axis_off();ax.text(.5,.5,'Run this stage or load its saved results.',ha='center',va='center');self.chart.done();return
         if self.stage==4 and view=='Spatial error' and 'spatial_data' not in r:
             if not r.get('spatial_pending') and not r.get('spatial_error'):self.start_spatial_compute(r)
@@ -598,6 +627,7 @@ class ProcessWorkspace(W.QWidget):
         kind=self.view.currentText()
         suffix={
             'Validation':'complex_data_origins',
+            'Harmonic Degree vs Frequency':'complex_data_harmonic_degree',
             'Order recommendations':'complex_data_stage3_order_sweep',
             'Fit error':'coefficients_residual_error',
             'Condition number':'coefficients_condition_number',

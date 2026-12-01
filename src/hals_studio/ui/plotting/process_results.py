@@ -52,6 +52,66 @@ def theme(fig):
 class Results(W.QWidget):
     def __init__(self):
         super().__init__();self.box=W.QVBoxLayout(self);self.box.setContentsMargins(0,0,0,0);self.canvas=None;self.fig=None;self.scroll=None
+    def draw_live_origins(self, workspace):
+        from matplotlib.figure import Figure
+        from matplotlib.ticker import FuncFormatter
+        from .plots import COLORS, audio_frequency, audio_ticks
+        from hals_studio.ui.viewer_theme import colour
+
+        state = workspace.live_origins
+        if getattr(self, '_live_origin_state', None) is not state or self.fig is not getattr(self, '_live_origin_figure', None):
+            fig = Figure(figsize=(10, 10))
+            axes = fig.subplots(3, 1, sharex=True)
+            fig.subplots_adjust(bottom=.1, top=.94, right=.95, left=.1, hspace=.22)
+            try:
+                low = max(1., float(workspace.values[2]['freq_start_hz']))
+                high = max(low*1.01, float(workspace.values[2]['freq_end_hz']))
+                if not np.isfinite([low, high]).all():
+                    raise ValueError('Invalid frequency range')
+            except (TypeError, ValueError):
+                low, high = 20., 20000.
+            self._live_origin_lines = []
+            for ax, label, color in zip(axes, ('X (Depth)', 'Y (Width)', 'Z (Height)'), COLORS):
+                lines = {}
+                for key, title, shade, marker in (
+                    ('up', 'LF → HF search', '#2ca02c', 'o'),
+                    ('down', 'HF → LF search', '#e754a6', 's'),
+                    ('selected', 'Selected result', colour(color), 'o'),
+                ):
+                    lines[key], = ax.plot([], [], color=shade, marker=marker,
+                                          markersize=4, alpha=.85, label=title,
+                                          linestyle='--' if key != 'selected' else '-',
+                                          zorder=3 if key == 'selected' else 2)
+                self._live_origin_lines.append(lines)
+                ax.set_xscale('log')
+                ax.set_xlim(low, high)
+                ax.set_xticks(audio_ticks(low, high))
+                ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: audio_frequency(v)))
+                ax.set_ylabel(label+' (mm)')
+                ax.grid(True, which='both', ls='--', alpha=.3)
+                ax.margins(y=.2)
+            axes[0].set_title('Origin coordinates — live search')
+            axes[0].legend(loc='best', fontsize=8)
+            axes[-1].set_xlabel('Frequency (Hz)')
+            self.show_figure(fig)
+            self._live_origin_figure = fig
+            self._live_origin_state = state
+        metric = 'press_pct' if workspace.origin_score.currentData() == 'prediction' else 'error'
+        for index, (ax, lines) in enumerate(zip(self.fig.axes, self._live_origin_lines)):
+            for key, line in lines.items():
+                points = state[key]
+                freqs = sorted(points)
+                line.set_data(freqs, [points[f]['coordinate_mm'][index] for f in freqs])
+            for label in list(ax.texts):
+                label.remove()
+            for j, (f, point) in enumerate(sorted(state['selected'].items())):
+                ax.annotate(f"{point[metric]:.0f}%", (f, point['coordinate_mm'][index]),
+                            xytext=(0, 7 if j % 2 == 0 else -7), textcoords='offset points',
+                            fontsize=7, ha='center', va='bottom' if j % 2 == 0 else 'top',
+                            color=lines['selected'].get_color())
+            ax.relim()
+            ax.autoscale_view(scalex=False)
+        self.canvas.draw_idle()
     def show_figure(self,fig):
         self.origin_selection=None
         if getattr(self,'interaction',None) is not None:

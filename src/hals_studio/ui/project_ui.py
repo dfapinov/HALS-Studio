@@ -100,6 +100,10 @@ def save_project(owner):
         if not target: return
     try:
         path = Path(target); payload = read_project(path) if path.exists() else {}
+        pending = getattr(owner, 'pending_analysis_centres', {})
+        centre_key = str(path.resolve()) if owner.project_path else None
+        if centre_key in pending:
+            payload['analysis_centres'] = deepcopy(pending[centre_key])
         payload.setdefault('project_name', path.parent.name)
         save_process = process is not None and (process.loaded is None or Path(process.loaded).resolve() == path.resolve())
         if save_process and process.job and (getattr(process,'origin_edits_pending',False) or getattr(process,'active_request',{}).get('preview_only')):
@@ -108,6 +112,7 @@ def save_project(owner):
             for key,value in owner.process_workspace.project_payload().items():
                 if isinstance(value,dict):payload.setdefault(key,{}).update(value)
                 else:payload[key]=value
+            payload['stage3_vars'].pop('fdw_rft_ms', None)
         payload.setdefault('grid_vars', {}).update(deepcopy(pane.config['project_geometry']))
         pane.config['project_path'] = str(path); owner.project_path = str(path)
         owner.views[owner.current_view] = owner.view_dict()
@@ -117,6 +122,7 @@ def save_project(owner):
         payload['hals_studio'] = dict(version=1, views=deepcopy(owner.views), current_view=getattr(owner, 'current_view', ''), session=session)
         # Existing HALS processing sections remain intact; viewer state is namespaced.
         write_project(path, payload)
+        pending.pop(centre_key, None)
         if save_process:process.save_pending_origins()
         if save_process: process.loaded = str(path)
         owner.project_path_field.setText(str(path.parent)); pane.metadata_editor.reload()

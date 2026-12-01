@@ -365,15 +365,23 @@ def import_exports(folder, progress=lambda *_: None, cancelled=lambda: False):
         progress(int((n + 1) / len(files) * 100), f"Reading {n + 1}/{len(files)} complex responses")
     if not np.allclose(radii, radii[0], atol=1e-6, rtol=1e-5):
         raise ValueError("Multiple observation radii found. Select a single full-sphere export.")
-    e, a = (np.unique(np.asarray(points)[:, i]) for i in (0, 1))
+    e = np.unique([el for el, az in points])
+    a = np.unique([az for el, az in points if abs(el) != 90])
     lookup = {}
     for point, pressure in zip(points, pressures):
+        if abs(point[0]) == 90:
+            point = (point[0], 0.)
+            if point in lookup:
+                if not np.allclose(pressure, lookup[point], rtol=1e-6, atol=1e-12):
+                    raise ValueError("Inconsistent complex responses at the same pole.")
+                continue
         if point in lookup:
             raise ValueError("Duplicate directions found; choose a folder containing just one sphere export.")
         lookup[point] = pressure
-    if len(points) != len(e) * len(a) or len(e) < 3 or len(a) < 4:
+    keys = [(el, 0. if abs(el) == 90 else az) for el in e for az in a]
+    if len(e) < 3 or len(a) < 4 or any(key not in lookup for key in keys):
         raise ValueError("These exports do not cover a complete sphere. Open the Stage 4 coefficients to reconstruct all directions.")
-    p = np.stack([lookup[(el, az)] for el in e for az in a], axis=-1).reshape(len(freqs), len(e), len(a))
+    p = np.stack([lookup[key] for key in keys], axis=-1).reshape(len(freqs), len(e), len(a))
     keep = freqs > 0
     return Sphere(freqs[keep], e, a, p[keep], {"name": Path(folder).name, "source": str(Path(folder).resolve()),
                   "radius_m": radii[0], "phase_note": "Original Stage 5 complex export phase; no additional correction"})

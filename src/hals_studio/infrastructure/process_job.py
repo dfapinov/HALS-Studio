@@ -24,6 +24,7 @@ class SharedPool:
 class ProcessJob(C.QThread):
     message = C.Signal(str)
     progress = C.Signal(dict)
+    result_ready = C.Signal(dict)
     completed = C.Signal(dict)
 
     def __init__(self, request, pool, parent=None):
@@ -41,6 +42,7 @@ class ProcessJob(C.QThread):
         runtime = EngineRuntime(
             output=self.message.emit,
             on_progress=self.progress.emit,
+            on_result=self.result_ready.emit,
             pool_factory=lambda workers=None: PoolView(
                 shared, workers, self.isInterruptionRequested
             ),

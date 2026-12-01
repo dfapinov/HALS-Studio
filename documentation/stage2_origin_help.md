@@ -231,6 +231,8 @@ KR is calculated around the centre of the microphone grid. Moving the search ori
 
 Stage 2 saves an interpolated origin path and LF order requirements for every frequency bin. Stage 4 combines these requirements with its usual KR order growth. Any optional growth optimisation at higher frequencies happens in Stage 4, leaving the LF requirements in place.
 
+The **Harmonic Degree vs Frequency** plot shows the saved Stage 2 schedule, tested degrees and a Stage 4 KR preview using the current final maximum. Crosses flag provisional results. The preview can change when Stage 4 optimises HF growth transitions.
+
 You can therefore choose a modest search order such as N=7 even when the final high-frequency solve needs a higher maximum. Stage 2 does not have to search the whole bass range at that higher order.
 
 ## Giving the Search a Useful Starting Point
@@ -238,6 +240,8 @@ You can therefore choose a modest search order such as N=7 even when the final h
 At high frequencies, wavelengths are short and the origin position matters more. Giving the search the tweeter's coordinates helps it start in a useful place. It can then follow the changing sound field down through the frequency range. If those coordinates are unavailable, Stage 2 estimates a starting position from a coarse search.
 
 ### Parallel Dual-Path Search
+
+The Validation graph updates as coordinates arrive. Green circles show the LF-to-HF search and pink squares show the HF-to-LF search. Selected results use the usual X, Y and Z colours; after the search finishes, the graph returns to its normal validation style.
 
 #### 1. High-to-Low Search (HF-to-LF)
 * **Initial Lock:** The algorithm begins at the highest frequencies, using the user-provided tweeter coordinates to lock onto the origin where wavelengths are smallest and most sensitive.

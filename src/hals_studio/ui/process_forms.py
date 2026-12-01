@@ -6,7 +6,7 @@ from hals_studio import bootstrap
 
 MAIN = {
     1: ["fdw_oct_res", "fdw_max_cap_ms"],
-    2: ["freq_start_hz", "freq_end_hz", "fixed_room_origin"],
+    2: ["freq_start_hz", "freq_end_hz"],
     3: ["freq_end_hz", "freq_start_hz"],
     4: ["target_n_max"],
 }
@@ -94,7 +94,7 @@ class StageForms(W.QStackedWidget):
                     self.rft_reset_button.clicked.connect(self.rft_reset_requested)
                     row.addWidget(self.rft_reset_button)
                     row.addStretch()
-                if not (stage == 2 and key in ("hold_origin_lf", "hold_origin_hf")):
+                if not (stage == 2 and key in ("hold_origin_lf", "hold_origin_hf", "fixed_room_origin")):
                     target = mainform if key in MAIN[stage] else advancedform
                     if stage == 2 and key == "tweeter_x":
                         advancedform.addRow(seed_group)
@@ -122,6 +122,10 @@ class StageForms(W.QStackedWidget):
                     holdrow.addWidget(control)
                 holdrow.addStretch()
                 advancedform.addRow("Hold coordinate outside test range", holds)
+                advancedform.addRow(
+                    schema["2"]["fixed_room_origin"]["label"],
+                    self.controls[2, "fixed_room_origin"],
+                )
                 advancedform.addRow(grid_group)
             if stage == 3:
                 mainform.addRow(self._help_note(

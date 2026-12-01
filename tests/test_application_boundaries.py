@@ -57,11 +57,14 @@ def test_processing_job_does_not_redirect_other_threads(monkeypatch):
         assert release.wait(3)
         runtime.print("Stage message")
         runtime.progress("Test phase", 1).advance()
+        runtime.result(dict(kind='origin_candidate', frequency=100., coordinate_mm=[1., 2., 3.]))
         raise ValueError("deliberate failure")
 
     monkeypatch.setattr(process_job.process_service, "run", run)
     job = process_job.ProcessJob({"stage": 1}, SimpleNamespace(workers=1, state="ready"))
     messages, results, events = [], [], []
+    coordinates = []
+    job.result_ready.connect(coordinates.append)
     job.message.connect(messages.append)
     job.completed.connect(results.append)
     job.progress.connect(events.append)
@@ -77,6 +80,7 @@ def test_processing_job_does_not_redirect_other_threads(monkeypatch):
     assert results[0]["error"] == "deliberate failure"
     assert any("Stage message" in message for message in messages)
     assert events[-1]["completed"] == 1
+    assert coordinates == [dict(kind='origin_candidate', frequency=100., coordinate_mm=[1., 2., 3.])]
     assert (os.getcwd(), sys.stdout, sys.stderr) == before
 
 

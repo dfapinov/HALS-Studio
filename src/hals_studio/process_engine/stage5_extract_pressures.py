@@ -141,11 +141,11 @@ CTA2034_METRIC_NAMES = {
     'reflections_breakout/Response_ER_RearWall': 'Rear wall',
 }
 
-def calculate_cta2034_metrics(freqs, p_matrix, map_idx, coord_deviations):
+def calculate_cta2034_metrics(freqs, p_matrix, map_idx, coord_deviations, radius_m=1.):
     """Adapt shared energy metrics to the Stage 5 FRD filename convention."""
-    levels = calculate_cta2034_energy_metrics(np.abs(p_matrix)**2, map_idx)
+    levels = calculate_cta2034_energy_metrics(np.abs(p_matrix * radius_m)**2, map_idx)
     ph_ref = np.angle(p_matrix[:, map_idx['H0']], deg=True)
-    return {filename: (levels[name], np.zeros_like(ph_ref) if name.endswith(' DI') else ph_ref)
+    return {filename: (levels[name], ph_ref if name == 'On axis' else np.zeros_like(ph_ref))
             for filename, name in CTA2034_METRIC_NAMES.items()}
 
 # -------------------------------------------------
@@ -280,8 +280,8 @@ def run_cta2034_extraction(
         from hals_studio.process_engine.fdw_smoothing_core import get_earliest_significant_peak
         idx_on_axis = map_indices['H0']
         p_on_axis = p_raw_all[:, idx_on_axis]
-        ir_on_axis = complex_to_ir(p_on_axis, freqs)
         target_fs = fs_val if fs_val else (44100 if freqs[-1] < 23000.0 else 48000)
+        ir_on_axis = complex_to_ir(p_on_axis, freqs, target_fs=target_fs)
         peak_idx = get_earliest_significant_peak(ir_on_axis, target_fs, -12.0)
         peak_time = peak_idx / target_fs
         tof_ref_dist = peak_time * c_sound
@@ -304,7 +304,7 @@ def run_cta2034_extraction(
         print("TOF subtraction: OFF")
 
     print("Computing Spinorama metrics...")
-    metrics = calculate_cta2034_metrics(freqs, p_raw_all, map_indices, coord_deviations)
+    metrics = calculate_cta2034_metrics(freqs, p_raw_all, map_indices, coord_deviations, eval_dist)
     
     if save_to_disk:
         print(f"Writing files to {cta_dir}...")
@@ -314,7 +314,8 @@ def run_cta2034_extraction(
             fpath = cta_dir / f"{name}.frd"
             if "/" in name:
                 fpath = cta_dir / f"{name.split('/')[0]}" / f"{name.split('/')[1]}.frd"
-            write_frd(freqs, mag, phase, fpath, "CTA-2034")
+            description = "CTA-2034" if name == "Response_OnAxis" else "CTA-2034; phase unavailable, third column is a zero placeholder"
+            write_frd(freqs, mag, phase, fpath, description + f"; observation {eval_dist:g} m, levels referenced to 1 m")
             
         print("Success. CTA-2034 generation complete.")
         
@@ -522,29 +523,24 @@ def run_sweep_extraction(
         
     frd_offset_val = float(frd_db_offset) if frd_db_offset is not None else getattr(config_process, 'FRD_DB_OFFSET', 0.0)
 
+    if subtract_tof.lower() in ("ir peak", "min phase ref"):
+        if use_coord_list:
+            idx_ref = int(np.argmin(r_in))
+        else:
+            theta_error = np.abs(coords_spherical[:, 0] - float(zero_theta))
+            phi_delta = coords_spherical[:, 1] - float(zero_phi)
+            phi_error = np.abs((phi_delta + 180.0) % 360.0 - 180.0)
+            idx_ref = int(np.argmin(theta_error + phi_error))
+
     if subtract_tof.lower() == "ir peak":
         # Time-domain mode. Select the on-axis (or manual-list reference) response,
         # synthesize one full-resolution IR, and use its earliest significant peak.
         # The resulting single delay is shared by all exported observation points.
         from hals_studio.process_engine.fdw_smoothing_core import get_earliest_significant_peak
         
-        if use_coord_list:
-            idx_ref = int(np.argmin(r_in))
-        else:
-            target_th = float(zero_theta)
-            target_ph = float(zero_phi)
-            
-            idx_ref = 0
-            min_err = float('inf')
-            for i, (th, ph, r) in enumerate(coords_spherical):
-                err = abs(th - target_th) + abs(ph - target_ph)
-                if err < min_err:
-                    min_err = err
-                    idx_ref = i
-                
         p_ref = p_raw_all[:, idx_ref]
-        ir_ref = complex_to_ir(p_ref, freqs)
         target_fs = fs_val if fs_val else (44100 if freqs[-1] < 23000.0 else 48000)
+        ir_ref = complex_to_ir(p_ref, freqs, target_fs=target_fs)
         peak_idx = get_earliest_significant_peak(ir_ref, target_fs, -12.0)
         peak_time = peak_idx / target_fs
         tof_ref_dist = peak_time * c_sound
@@ -555,20 +551,6 @@ def run_sweep_extraction(
         # Frequency-domain mode. The calibrated on-axis/reference response is
         # divided by its magnitude-derived minimum-phase equivalent; robust local
         # excess group delay yields one common delay for the complete export set.
-        if use_coord_list:
-            idx_ref = int(np.argmin(r_in))
-        else:
-            target_th = float(zero_theta)
-            target_ph = float(zero_phi)
-            
-            idx_ref = 0
-            min_err = float('inf')
-            for i, (th, ph, r) in enumerate(coords_spherical):
-                err = abs(th - target_th) + abs(ph - target_ph)
-                if err < min_err:
-                    min_err = err
-                    idx_ref = i
-                
         p_ref = p_raw_all[:, idx_ref]
         tof_ref_dist = get_min_phase_delay(p_ref, freqs, c_sound)
         print(f"TOF subtraction ON (Min Phase Ref)")

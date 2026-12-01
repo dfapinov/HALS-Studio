@@ -188,7 +188,7 @@ This section gives the precise rules and implementation details for users who wa
 
 ## Source to Room Field Ratio Rule
 
-At every tested order, Stage 3 calculates the mean internal-to-external energy ratio over the sampled frequencies.
+At every tested order, Stage 3 calculates the mean internal-to-external coefficient norm ratio in dB over the sampled frequencies. This diagnostic compares the fitted coefficients in the solver basis. A pressure ratio on a physical surface would require reconstructing both fields on that surface.
 
 The knee search starts at the peak ratio and examines the subsequent decline. It selects the first order where the decline becomes meaningfully steeper than the earlier post-peak trend and the following segment confirms that the change is sustained. If this test finds no knee, a normalized curve-distance method is used as a fallback. Weak or insufficiently developed curves may have no knee.
 

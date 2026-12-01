@@ -236,11 +236,11 @@ def translate_coordinates(
 # =============================================================================
 
 def hankel1(n: Union[int, np.ndarray], z: np.ndarray) -> np.ndarray:
-    """Return spherical Hankel function of the first kind (outgoing)."""
+    """Return spherical Hankel function of the first kind (incoming for HALS exp(+j omega t) synthesis)."""
     return spherical_jn(n, z) + 1j * spherical_yn(n, z)
 
 def hankel2(n: Union[int, np.ndarray], z: np.ndarray) -> np.ndarray:
-    """Return spherical Hankel function of the second kind (outgoing for e^{-jwt} convention)."""
+    """Return spherical Hankel function of the second kind (outgoing for HALS exp(+j omega t) synthesis)."""
     return spherical_jn(n, z) - 1j * spherical_yn(n, z)
 
 # =============================================================================

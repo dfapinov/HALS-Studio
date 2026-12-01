@@ -44,11 +44,10 @@ def get_earliest_significant_peak(ir_data, fs, threshold_db):
     if global_max_val == 0: return 0
 
     threshold_linear = global_max_val * (10**(threshold_db/20.0))
-    min_dist_samples = int(fs * 0.0005) 
-    peaks, _ = find_peaks(abs_data, height=threshold_linear, distance=min_dist_samples)
+    peaks, _ = find_peaks(np.r_[-np.inf, abs_data], height=threshold_linear)
     
     if len(peaks) > 0:
-        return peaks[0]
+        return peaks[0] - 1
     else:
         return np.argmax(abs_data)
 

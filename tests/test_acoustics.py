@@ -145,6 +145,13 @@ def test_export_folder_incomplete_and_full(tmp_path):
             np.savez(folder / f"p{i}_{j}_complex.npz", freqs=f, P=np.ones(2), theta_in=90-el, phi_in=az, r_in=2)
     s = ac.import_exports(folder)
     assert s.pressure.shape == (2, 3, 4)
+    for i in (0, 2):
+        for j in (1, 2, 3):
+            (folder / f"p{i}_{j}_complex.npz").unlink()
+    np.testing.assert_array_equal(ac.import_exports(folder).pressure, s.pressure)
+    np.savez(folder / "conflict_complex.npz", freqs=f, P=-np.ones(2), theta_in=0, phi_in=0, r_in=2)
+    with pytest.raises(ValueError, match="same pole"):
+        ac.import_exports(folder)
 
 
 def test_geometry_preserves_scalar_ordering():

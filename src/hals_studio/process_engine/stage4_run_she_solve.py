@@ -249,9 +249,9 @@ def run_she_solve(
             'kr_offset': kr_offset
         }
         from .utils import grid_reference
-        worker_cfg['kr_reference_radii'] = float(max(grid_reference(parsed_data['r_arr'], parsed_data['th_arr'], parsed_data['ph_arr'])[1]))
-        room_origin = (grid_reference(parsed_data['r_arr'], parsed_data['th_arr'], parsed_data['ph_arr'])[0]
-                       if fixed_room_origin else None)
+        grid_centre, grid_radii = grid_reference(parsed_data['r_arr'], parsed_data['th_arr'], parsed_data['ph_arr'])
+        worker_cfg['kr_reference_radii'] = float(max(grid_radii))
+        room_origin = grid_centre if fixed_room_origin else None
         if fixed_room_origin:
             logger.info('Fixed room origin (mm): %s', room_origin * 1000)
         saved_orders = None
@@ -370,6 +370,8 @@ def run_she_solve(
             runtime.progress('Stage 4 saving coefficients', 0, console=False)
             output_h5 = os.path.join(output_dir_she, output_filename_she)
             with h5py.File(output_h5, "w") as h:
+                h["grid_centre_m"] = grid_centre
+                h["grid_radius_m"] = worker_cfg["kr_reference_radii"]
                 h[schema.FREQS] = f_sel
                 h[schema.COEFFS] = res_coeffs
                 h[schema.N_USED] = res_N

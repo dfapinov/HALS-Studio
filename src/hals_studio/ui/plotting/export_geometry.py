@@ -12,6 +12,18 @@ def draw_export_geometry(plotter, data, config, baffle_visible, output):
         light.set_direction_angle(elevation, azimuth)
         p.add_light(light)
     xyz = data["xyz"]
+    if config.get("coeff_path"):
+        import h5py
+        from hals_studio.analysis.reconstruction_centres import measurement_sphere
+        try:
+            with h5py.File(config["coeff_path"], "r") as source:
+                envelope = measurement_sphere(source)
+            if envelope and np.any(np.linalg.norm(xyz - envelope[0], axis=1) < envelope[1]):
+                p.add_text("Inside measurement-grid radius\nPrediction may be unreliable",
+                           position="upper_left", font_size=10, color="#ff6262",
+                           name="grid-radius-warning")
+        except (OSError, KeyError, ValueError):
+            pass
     scale = max(0.2, float(np.max(np.linalg.norm(xyz - data["origin"], axis=1))))
     vertices, named, known = baffle_geometry(config)
     if known and baffle_visible:
