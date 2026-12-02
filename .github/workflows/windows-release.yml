@@ -59,6 +59,11 @@ jobs:
           .venv/Scripts/python.exe -m pip install --upgrade pip
           .venv/Scripts/python.exe -m pip install -r requirements-dev.txt
           if ($LASTEXITCODE -ne 0) { throw 'Installing dependencies failed' }
+      - name: Set up software rendering for PyVista
+        uses: pyvista/setup-headless-display-action@v3
+        with:
+          # Keep Qt plot interactors enabled while Mesa renders in software.
+          pyvista: 'false'
       - name: Run numerical tests
         env:
           QT_QPA_PLATFORM: offscreen
